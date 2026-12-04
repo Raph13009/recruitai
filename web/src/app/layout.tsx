@@ -10,8 +10,8 @@ const archivo = Archivo({ variable: "--font-archivo", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: {
-    default: "RecruitAI · Le premier entretien en visio, mené par une IA",
-    template: "%s · RecruitAI",
+    default: "Siveva · Le premier entretien en visio, mené par une IA",
+    template: "%s · Siveva",
   },
   description:
     "Une intervieweuse IA mène le premier entretien en visio, avec un visage et une voix qui réagissent en temps réel. Votre équipe lit un compte rendu factuel. Aucun score, aucune décision automatique.",

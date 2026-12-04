@@ -126,7 +126,7 @@ export function InviteMockup() {
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#ddd8cd] bg-[#f7f5f0] px-3 text-[12.5px] text-[#4a5866]">
               <LinkIcon className="size-3.5 shrink-0 text-[#0f6b5c]" />
-              <span className="truncate">recruitai.app/interview/q7Hk2vX9…</span>
+              <span className="truncate">siveva.com/interview/q7Hk2vX9…</span>
             </span>
             <span className="flex h-9 items-center gap-1.5 rounded-lg bg-[#0f6b5c] px-3 text-[12.5px] font-medium text-white">
               <CopyIcon className="size-3.5" /> Copier
@@ -162,7 +162,7 @@ export function CallMockup() {
         <span className="size-2.5 rounded-full bg-[#ddd8cd]" />
         <span className="size-2.5 rounded-full bg-[#ddd8cd]" />
         <span className="size-2.5 rounded-full bg-[#ddd8cd]" />
-        <span className="mx-auto rounded-md bg-[#f2efe9] px-3 py-0.5 text-[11px] text-[#4a5866]">recruitai.app/interview/…</span>
+        <span className="mx-auto rounded-md bg-[#f2efe9] px-3 py-0.5 text-[11px] text-[#4a5866]">siveva.com/interview/…</span>
       </div>
       <div className="flex items-center gap-3 px-5 py-3">
         <span className="grid size-7 place-items-center rounded-full bg-[#0f6b5c] text-white">

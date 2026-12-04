@@ -18,7 +18,7 @@ const ROLES = [
   "Employée polyvalente",
 ];
 
-/** The jobs RecruitAI is built for, scrolling by like a ticker. */
+/** The jobs Siveva is built for, scrolling by like a ticker. */
 export function RolesMarquee() {
   return (
     <section aria-labelledby="roles-title" className="py-12 sm:py-14">

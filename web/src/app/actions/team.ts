@@ -43,7 +43,7 @@ export async function inviteTeammate(_previous: TeamInviteState, formData: FormD
   });
   if (!invite) {
     return {
-      fieldErrors: { email: "Cet e-mail a déjà un compte RecruitAI." },
+      fieldErrors: { email: "Cet e-mail a déjà un compte Siveva." },
       values,
     };
   }

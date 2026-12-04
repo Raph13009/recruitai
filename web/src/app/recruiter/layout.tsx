@@ -6,7 +6,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { requireRecruiter } from "@/lib/auth/dal";
 
 export const metadata = {
-  title: { default: "Espace recruteur", template: "%s · RecruitAI" },
+  title: { default: "Espace recruteur", template: "%s · Siveva" },
   robots: { index: false, follow: false },
 };
 

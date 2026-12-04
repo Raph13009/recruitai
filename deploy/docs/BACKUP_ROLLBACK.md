@@ -33,7 +33,7 @@ Sans ce test, la sauvegarde n’est pas considérée comme validée.
 
 Tant que Supabase Cloud et Vercel restent intacts :
 
-1. Ne pas basculer le DNS / domaine `recruitai.boostaiconsulting.com` vers Dokploy.
+1. Ne pas basculer le DNS / domaine `siveva.com` vers Dokploy tant que la stack n’est pas validée.
 2. En cas de problème sur le Compose de test : `compose.stop` / supprimer uniquement le Compose RecruitAI.
 3. Production Vercel + Supabase continuent de servir les utilisateurs.
 

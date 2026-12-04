@@ -21,7 +21,7 @@ export function AgencyBadge({ agency, logoUrl }: { agency: string; logoUrl?: str
             )}
             <span className="grid flex-1 text-left text-sm leading-tight">
               <span className="truncate font-semibold">{agency}</span>
-              <span className="truncate text-xs text-muted-foreground">RecruitAI · espace recruteur</span>
+              <span className="truncate text-xs text-muted-foreground">Siveva · espace recruteur</span>
             </span>
           </Link>
         </SidebarMenuButton>

@@ -1,0 +1,12 @@
+{
+  "domain": "siveva.com",
+  "hosting": "vercel",
+  "vercel_team": "raphs-projects-c7cb3888",
+  "vercel_project": "recruitai-poc",
+  "vercel_project_id": "prj_Q815yLPCRrYKKfDwf0MdXNlBBmNJ",
+  "dns": {
+    "A_@": "76.76.21.21",
+    "CNAME_www": "cname.vercel-dns.com"
+  },
+  "notes": "Tout sur le compte Raph. Ne pas toucher oenoboost (client). Domaine à libérer d’oenoboost puis rattacher à recruitai-poc."
+}
