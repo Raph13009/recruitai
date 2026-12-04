@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { Waveform } from "@/components/brand";
+import { BrandMark } from "@/components/brand";
 
 const ROLES = [
   "Agent de quai",
@@ -43,7 +43,7 @@ export function RolesMarquee() {
                   <span className="headline whitespace-nowrap px-6 text-[clamp(1.6rem,2.6vw,2.25rem)] text-foreground/70">
                     {role}
                   </span>
-                  <Waveform className="h-4 text-primary/60" />
+                  <BrandMark className="size-4 text-primary/60" />
                 </span>
               ))}
             </div>

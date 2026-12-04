@@ -3,7 +3,7 @@ import {
   BriefcaseIcon, CaptionsIcon, CheckIcon, CopyIcon, InfoIcon, KeyboardIcon, LayoutDashboardIcon, LinkIcon, MailIcon,
   MessageSquareIcon, MessagesSquareIcon, MicIcon, PhoneOffIcon, Settings2Icon, VideoIcon,
 } from "lucide-react";
-import { Waveform } from "@/components/brand";
+import { BrandMark, Waveform } from "@/components/brand";
 import { cn } from "@/lib/utils";
 
 // Static pictures of the product for the home page tour. Built from the real screens' layout and
@@ -26,7 +26,7 @@ function Shell({ active, title, crumb, children }: { active: Nav; title: string;
       <aside className="hidden flex-col bg-[#0d2b27] p-4 text-white/80 md:flex">
         <div className="flex items-center gap-2.5 px-2 py-1">
           <span className="grid size-7 place-items-center rounded-full bg-[#0f6b5c] text-white">
-            <Waveform className="h-3 gap-[2px] [&>span]:w-[2px]" />
+            <BrandMark className="size-3.5" />
           </span>
           <div className="min-w-0 leading-tight">
             <p className="truncate text-[13px] font-medium text-white">Interim Express</p>
@@ -166,7 +166,7 @@ export function CallMockup() {
       </div>
       <div className="flex items-center gap-3 px-5 py-3">
         <span className="grid size-7 place-items-center rounded-full bg-[#0f6b5c] text-white">
-          <Waveform className="h-3 gap-[2px] [&>span]:w-[2px]" />
+          <BrandMark className="size-3.5" />
         </span>
         <div className="min-w-0 leading-tight">
           <p className="truncate text-[13px] font-medium text-[#16212b]">Agent de quai</p>

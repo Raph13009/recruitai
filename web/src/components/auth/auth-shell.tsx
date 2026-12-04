@@ -1,5 +1,5 @@
 import { CheckIcon } from "lucide-react";
-import { Brand, Waveform } from "@/components/brand";
+import { Brand, BrandMark } from "@/components/brand";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -21,7 +21,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
           <CardContent className="grid p-0 md:grid-cols-2">
             <div className="p-6 md:p-8">{children}</div>
             <aside className="relative hidden flex-col justify-between bg-brand p-8 text-brand-foreground md:flex">
-              <Waveform className="h-10 gap-1.5 text-accent [&>span]:w-1.5" />
+              <BrandMark className="size-10 text-accent" />
               <div>
                 <p className="headline text-[2rem] leading-[1.05]">
                   L’IA recueille les faits. Votre équipe décide.

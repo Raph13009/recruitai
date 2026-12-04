@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Waveform } from "@/components/brand";
+import { BrandMark } from "@/components/brand";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 
 /** Top of the sidebar: the product mark and the signed-in agency. */
@@ -16,7 +16,7 @@ export function AgencyBadge({ agency, logoUrl }: { agency: string; logoUrl?: str
               <img src={logoUrl} alt="" className="size-8 rounded-lg object-contain" />
             ) : (
               <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                <Waveform className="h-3.5 gap-[2px] [&>span]:w-[2px]" />
+                <BrandMark className="size-5" />
               </span>
             )}
             <span className="grid flex-1 text-left text-sm leading-tight">

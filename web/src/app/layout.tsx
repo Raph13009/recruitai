@@ -15,6 +15,28 @@ export const metadata: Metadata = {
   },
   description:
     "Une intervieweuse IA mène le premier entretien en visio, avec un visage et une voix qui réagissent en temps réel. Votre équipe lit un compte rendu factuel. Aucun score, aucune décision automatique.",
+  applicationName: "Siveva",
+  metadataBase: new URL("https://siveva.com"),
+  openGraph: {
+    type: "website",
+    locale: "fr_FR",
+    url: "https://siveva.com",
+    siteName: "Siveva",
+    title: "Siveva · Le premier entretien en visio, mené par une IA",
+    description:
+      "Une intervieweuse IA mène le premier entretien en visio. Votre équipe lit un compte rendu factuel. Aucun score, aucune décision automatique.",
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Siveva" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Siveva",
+    description: "Le premier entretien en visio, mené par une IA.",
+    images: ["/og.png"],
+  },
+  icons: {
+    icon: [{ url: "/favicon.ico" }, { url: "/icon.png", type: "image/png" }],
+    apple: [{ url: "/apple-icon.png" }],
+  },
 };
 
 export const viewport: Viewport = {
