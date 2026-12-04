@@ -42,7 +42,11 @@ export async function createLiveToken(input: {
     responseModalities: [Modality.AUDIO],
     systemInstruction:
       buildSystemInstruction(input.job, input.persona, voice) + (input.resume ? buildResumeNote(input.resume) : ""),
-    speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+    // Gemini 4 Live defaults prebuilt voices to en-US unless language_code is set.
+    speechConfig: {
+      languageCode: "fr-FR",
+      voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } },
+    },
     tools: [{ functionDeclarations: interviewTools }],
     inputAudioTranscription: {},
     outputAudioTranscription: {},
