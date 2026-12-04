@@ -2,27 +2,25 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { Loader2Icon } from "lucide-react";
-import { EMPTY_FORM, submitContact } from "@/app/actions/contact";
+import { submitContact } from "@/app/actions/contact";
+import { EMPTY_FORM } from "@/app/actions/form-state";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-export function ContactForm({
-  defaultKind = "contact",
-  className,
-}: {
-  defaultKind?: "contact" | "devis";
-  className?: string;
-}) {
+export function ContactForm({ className }: { className?: string }) {
   const [state, action, pending] = useActionState(submitContact, EMPTY_FORM);
-  const [kind, setKind] = useState<"contact" | "devis">(defaultKind);
+  const [kind, setKind] = useState<"contact" | "devis">("contact");
 
   useEffect(() => {
-    if (state.ok) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("devis")) setKind("devis");
+  }, []);
+
+  useEffect(() => {
+    if (state.ok) window.scrollTo({ top: 0, behavior: "smooth" });
   }, [state.ok]);
 
   if (state.ok) {
