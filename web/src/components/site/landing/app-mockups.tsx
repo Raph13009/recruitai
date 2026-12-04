@@ -78,19 +78,19 @@ export function JobMockup() {
         <div data-stagger className="grid gap-3.5 sm:grid-cols-2">
           <Field label="Intitulé" style={at(0)}>Agent de quai</Field>
           <Field label="Lieu" style={at(1)}>Lyon 7e</Field>
-          <Field label="Contrat" style={at(2)}>Mission de 2 semaines, renouvelable</Field>
-          <Field label="Début" style={at(3)}>Lundi 23 novembre</Field>
+          <Field label="Contrat" style={at(2)}>Mission courte, renouvelable</Field>
+          <Field label="Début" style={at(3)}>Lundi prochain</Field>
           <div style={at(4)}>
             <p className="text-[11px] font-medium text-[#4a5866]">Horaires</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {["6:00–13:00", "13:00–20:00"].map((h) => (
+              {["matin", "après-midi"].map((h) => (
                 <span key={h} className="rounded-full bg-[#dcebe7] px-2.5 py-1 text-[12px] text-[#0a4f44]">
                   {h}
                 </span>
               ))}
             </div>
           </div>
-          <Field label="Salaire" style={at(5)}>12,50 € brut / heure</Field>
+          <Field label="Salaire" style={at(5)}>Selon la fiche poste</Field>
           <div className="sm:col-span-2" style={at(6)}>
             <Field label="Tâches">Chargement, déchargement et tri de colis</Field>
           </div>
@@ -113,7 +113,7 @@ export function JobMockup() {
 
 export function InviteMockup() {
   const rows = [
-    { label: "Candidat C-118", status: "Lien envoyé", tone: "bg-[#e8e4db] text-[#4a5866]" },
+    { label: "Candidat A", status: "Lien envoyé", tone: "bg-[#e8e4db] text-[#4a5866]" },
     { label: "Inès B.", status: "En cours", tone: "bg-amber-100 text-amber-900" },
     { label: "Karim D.", status: "Terminé", tone: "bg-[#dcebe7] text-[#0a4f44]" },
     { label: "Léa M.", status: "Terminé", tone: "bg-[#dcebe7] text-[#0a4f44]" },
@@ -207,7 +207,7 @@ export function CallMockup() {
         </div>
         <p className="absolute inset-x-4 bottom-4 mx-auto w-fit max-w-[92%] rounded-xl bg-[#16212b]/85 px-4 py-2 text-center text-[13px] leading-snug text-white">
           <span className="mr-2 text-[10px] font-semibold uppercase tracking-wider text-white/60">Camille</span>
-          D’accord. Quel créneau vous convient : 6 h–13 h ou 13 h–20 h ?
+          D’accord. Quel créneau vous convient : le matin ou l’après-midi ?
         </p>
       </div>
       <div className="flex items-center justify-center gap-2 py-3">
@@ -227,9 +227,9 @@ export function CallMockup() {
 export function ReportMockup() {
   const facts = [
     { label: "Expérience", said: "Deux ans d’entrepôt, surtout du tri de colis", value: "logistique" },
-    { label: "Disponibilité", said: "Je peux commencer lundi", value: "23 nov." },
-    { label: "Créneau", said: "Plutôt le matin", value: "6:00–13:00" },
-    { label: "Salaire", said: "Autour de 13 euros de l’heure", value: "13 € brut/h" },
+    { label: "Disponibilité", said: "Je peux commencer lundi", value: "lundi" },
+    { label: "Créneau", said: "Plutôt le matin", value: "matin" },
+    { label: "Salaire", said: "Autour de ce qui est affiché", value: "selon fiche" },
   ];
   return (
     <Shell active="sessions" title="Inès B." crumb="Entretiens · Préparatrice de commandes">
@@ -248,7 +248,7 @@ export function ReportMockup() {
         <div data-stagger className="space-y-3">
           <div style={at(2)} className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-[12.5px] text-amber-900">
             <p className="font-medium">À relire</p>
-            <p className="mt-1 text-amber-900/80">Attente salariale : 13 € brut/h. Fiche : 12,50 € brut/h.</p>
+            <p className="mt-1 text-amber-900/80">Attente salariale à relire face à la fiche poste.</p>
           </div>
           <div style={at(3)} className="rounded-xl border border-[#ddd8cd] bg-white p-3.5 text-[12.5px] text-[#4a5866]">
             <p className="font-medium text-[#16212b]">Score · Classement</p>

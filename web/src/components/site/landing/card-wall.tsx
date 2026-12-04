@@ -18,19 +18,19 @@ const COLUMNS: WallCard[][] = [
   [
     { kind: "candidate", initials: "IB", name: "Inès B.", role: "Préparatrice de commandes", place: "Lyon 7e", status: "done" },
     { kind: "said", who: "candidate", text: "Je peux commencer lundi, plutôt le matin." },
-    { kind: "facts", rows: [["Disponibilité", "lundi"], ["Créneau", "6:00–13:00"], ["Salaire", "12,50 € brut/h"]] },
-    { kind: "job", title: "Cariste", meta: "Intérim · 3 mois · Vénissieux", pay: "13,10 € brut/h" },
+    { kind: "facts", rows: [["Disponibilité", "lundi"], ["Créneau", "matin"], ["Salaire", "selon la fiche"]] },
+    { kind: "job", title: "Cariste", meta: "Intérim · quelques mois · Vénissieux", pay: "selon la fiche" },
     { kind: "candidate", initials: "KD", name: "Karim D.", role: "Agent de quai", place: "Saint-Priest", status: "live" },
   ],
   [
-    { kind: "said", who: "agent", text: "Quel créneau vous convient : 6 h–13 h ou 13 h–20 h ?" },
+    { kind: "said", who: "agent", text: "Quel créneau vous convient : le matin ou l’après-midi ?" },
     { kind: "candidate", initials: "ML", name: "Manon L.", role: "Serveuse", place: "Lyon 2e", status: "invited" },
-    { kind: "count", label: "Entretiens terminés aujourd’hui", value: "38" },
-    { kind: "said", who: "candidate", text: "Deux ans d’entrepôt, surtout du tri de colis." },
+    { kind: "count", label: "Entretiens terminés aujourd’hui", value: "plein" },
+    { kind: "said", who: "candidate", text: "De l’expérience en entrepôt, surtout du tri de colis." },
     { kind: "guard" },
   ],
   [
-    { kind: "job", title: "Commis de cuisine", meta: "CDD · soirs et week-ends · Lyon", pay: "11,88 € brut/h" },
+    { kind: "job", title: "Commis de cuisine", meta: "CDD · soirs et week-ends · Lyon", pay: "selon la fiche" },
     { kind: "candidate", initials: "SA", name: "Sofiane A.", role: "Vendeur", place: "Villeurbanne", status: "done" },
     { kind: "said", who: "agent", text: "Merci Sofiane. Une personne de l’agence lira le compte rendu." },
     { kind: "facts", rows: [["Expérience", "restauration"], ["Disponibilité", "immédiate"], ["Question", "mission prolongeable ?"]] },
@@ -38,10 +38,10 @@ const COLUMNS: WallCard[][] = [
   ],
   [
     { kind: "said", who: "candidate", text: "Les deux créneaux me vont." },
-    { kind: "job", title: "Hôtesse de caisse", meta: "Saisonnier · 6 semaines · Écully", pay: "11,88 € brut/h" },
+    { kind: "job", title: "Hôtesse de caisse", meta: "Saisonnier · Écully", pay: "selon la fiche" },
     { kind: "candidate", initials: "TM", name: "Théo M.", role: "Manutentionnaire", place: "Corbas", status: "done" },
     { kind: "said", who: "agent", text: "Bonjour, je suis Camille, une IA. On commence ?" },
-    { kind: "count", label: "Liens envoyés cette semaine", value: "212" },
+    { kind: "count", label: "Liens envoyés cette semaine", value: "plein" },
   ],
 ];
 
@@ -57,7 +57,6 @@ const STATUS = {
 export function CardWall({ className }: { className?: string }) {
   return (
     <div
-      aria-hidden
       className={cn(
         "pointer-events-none flex gap-4 overflow-hidden px-4 [mask-image:linear-gradient(180deg,transparent,#000_14%,#000_86%,transparent)]",
         className,

@@ -1,0 +1,23 @@
+{
+  "schema": "seo-playbook/journal@1",
+  "entrees": [
+    {
+      "date": "2026-12-04",
+      "page": "/services/logiciel-entretien-ia",
+      "type": "creation",
+      "note": "première page service, early, preuves produit uniquement"
+    },
+    {
+      "date": "2026-12-04",
+      "page": "/services/entretien-video-ia-recrutement",
+      "type": "creation",
+      "note": "vague 1, autopilot cap 2"
+    },
+    {
+      "date": "2026-12-04",
+      "page": "/",
+      "type": "modification",
+      "note": "home SEO: H1 keyword, FAQ claire, maillage services, title metadata"
+    }
+  ]
+}

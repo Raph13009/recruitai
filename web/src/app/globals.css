@@ -120,6 +120,11 @@
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
 
+  /* SEO playbook article pages (kit nextjs) */
+  --seo-accent: #0f6b5c;
+  --seo-accent-ink: #ffffff;
+  --seo-soft: #dcebe7;
+
   --background: #f2efe9; /* paper */
   --foreground: #16212b; /* ink */
   --card: #fbfaf7; /* sheet */

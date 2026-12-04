@@ -8,6 +8,7 @@ const COLUMNS = [
       { href: "/#fonctionnement", label: "Fonctionnement" },
       { href: "/#garde-fous", label: "Garde-fous" },
       { href: "/#faq", label: "Questions" },
+      { href: "/services", label: "Services" },
     ],
   },
   {
@@ -23,9 +24,11 @@ const COLUMNS = [
     links: [
       { href: "/contact", label: "Nous contacter" },
       { href: "/confidentialite", label: "Données et confidentialité" },
+      { href: "/mentions-legales", label: "Mentions légales" },
     ],
   },
 ];
+
 
 /** Deep teal footer of the public pages (the `dark` tokens give light text and a lighter teal). */
 export function SiteFooter() {

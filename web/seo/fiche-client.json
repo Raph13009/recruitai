@@ -1,0 +1,152 @@
+{
+  "_aide": "Fiche Siveva : faits vérifiés dans le code / le site public uniquement. Ce qui manque reste vide et ira dans A-CONFIRMER.md — ne rien inventer.",
+
+  "client": "Siveva",
+  "marque": ["siveva", "siveva.com"],
+  "site": "https://siveva.com",
+
+  "metier": {
+    "nom": "entretien IA en visio",
+    "mot_cle": "entretien ia recrutement",
+    "naturel": "Entretien IA en recrutement"
+  },
+  "metier_reglemente": "",
+
+  "portee": "nationale",
+  "zone_desservie": "France",
+  "ville_principale": "",
+  "zones": [],
+
+  "services": [
+    {
+      "nom": "entretien vidéo IA",
+      "mot_cle": "entretien vidéo ia recrutement",
+      "naturel": "Entretien vidéo IA pour le recrutement",
+      "priorite": 1,
+      "zones": false,
+      "url": ""
+    },
+    {
+      "nom": "préqualification candidats intérim",
+      "mot_cle": "préqualification candidats intérim",
+      "naturel": "Préqualification de candidats pour l'intérim",
+      "priorite": 1,
+      "zones": false,
+      "url": ""
+    },
+    {
+      "nom": "entretien automatisé recrutement",
+      "mot_cle": "entretien automatisé recrutement",
+      "naturel": "Entretien automatisé de recrutement",
+      "priorite": 2,
+      "zones": false,
+      "url": ""
+    },
+    {
+      "nom": "logiciel entretien IA",
+      "mot_cle": "logiciel entretien ia",
+      "naturel": "Logiciel d'entretien IA",
+      "priorite": 2,
+      "zones": false,
+      "url": ""
+    }
+  ],
+
+  "adresses": {
+    "accueil": "/",
+    "contact": "/contact",
+    "confidentialite": "/confidentialite"
+  },
+
+  "publics": [
+    {
+      "mot_cle": "agences d'intérim",
+      "naturel": "pour les agences d'intérim",
+      "service": "entretien IA en visio"
+    },
+    {
+      "mot_cle": "logistique",
+      "naturel": "pour la logistique",
+      "service": "préqualification candidats intérim"
+    }
+  ],
+
+  "comparaisons": [
+    {
+      "mot_cle": "entretien ia ou recruteur",
+      "naturel": "Entretien IA ou recruteur"
+    },
+    {
+      "mot_cle": "chatbot recrutement ou entretien vidéo",
+      "naturel": "Chatbot recrutement ou entretien vidéo"
+    }
+  ],
+
+  "action": {
+    "libelle": "Demander un devis",
+    "url": "/contact?devis"
+  },
+  "telephone": "",
+  "adresse": "",
+  "hub": "/services/",
+
+  "schema_type": "Organization",
+  "fiche_google": "",
+  "profils": [],
+  "indexnow_cle": "d9a64af5ca9f99caac632c2dfc32b10d",
+
+  "benefices": [
+    "Aucun score, aucune décision automatique",
+    "Compte rendu factuel avec les mots du candidat",
+    "Entretien en visio dès réception du lien"
+  ],
+
+  "preuves": {
+    "note": {},
+    "avis": [],
+    "chiffres": [
+      "Entretien d'environ 5 minutes",
+      "0 note, classement ou décision automatique",
+      "Audio et vidéo non enregistrés"
+    ],
+    "partenaires": [],
+    "qualifications": [],
+    "realisations": [
+      {
+        "nom": "entretien en visio Siveva",
+        "livrable": "Premier entretien mené par une IA (visage et voix), compte rendu factuel",
+        "url": "/",
+        "resultat": "L'agence lit les faits déclarés et décide ; l'IA ne note pas"
+      }
+    ],
+    "locales": {}
+  },
+
+  "reglementaire": {
+    "orias": "",
+    "categorie": "",
+    "mentions": []
+  },
+
+  "termes_metier": [
+    "entretien ia",
+    "entretien vidéo ia",
+    "préqualification candidats",
+    "recrutement intérim"
+  ],
+
+  "horaires": "",
+  "concurrents": [],
+  "metiers_voisins": [
+    "agence d'intérim",
+    "cabinet de recrutement",
+    "ATS",
+    "logiciel RH"
+  ],
+
+  "lexique": {
+    "exclure": ["recruitai", "camille ollama", "whisper"]
+  },
+
+  "villes_alias": []
+}

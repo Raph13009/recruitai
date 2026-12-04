@@ -15,7 +15,6 @@ import { RevealObserver } from "@/components/site/landing/reveal-observer";
 import { RolesMarquee } from "@/components/site/landing/roles-marquee";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { cn } from "@/lib/utils";
 
 /**
@@ -71,7 +70,7 @@ const PROBLEMS = [
   {
     problem: "Deux cents candidatures, deux recruteurs. Les bons profils attendent un rappel… et signent ailleurs.",
     answer: "Chaque candidat passe son entretien tout de suite.",
-    detail: "Le soir, le week-end, depuis son téléphone : il n’attend plus que vous soyez disponible.",
+    detail: "Le soir, le week-end, depuis son téléphone : il n’attend plus un rappel de votre part.",
   },
   {
     problem: "Des notes d’appel qui changent d’un recruteur à l’autre et ne se comparent pas.",
@@ -119,18 +118,19 @@ const GUARDRAILS = [
 
 const FIGURES = [
   { value: "5 min", label: "pour un entretien complet" },
-  { value: "24 h/24", label: "le candidat choisit son moment" },
-  { value: "100 %", label: "des réponses sur le poste tirées de votre fiche" },
+  { value: "À toute heure", label: "le candidat choisit son moment" },
+  { value: "Fiche poste", label: "seule source des réponses de l’IA" },
   { value: "0", label: "note, classement ou décision automatique" },
 ];
 
+/** Always in the HTML (no accordion) — playbook: Google and AI crawlers don’t click. */
 const FAQ = [
   {
     q: "Le candidat sait-il qu’il parle à une IA ?",
     a: "Oui. C’est écrit sur la page d’accueil de l’entretien, l’IA le dit dans sa première phrase, et un badge « IA » reste affiché pendant tout l’appel. Si le candidat demande si elle est humaine, elle répond que non.",
   },
   {
-    q: "L’IA prend-elle une décision ?",
+    q: "L’IA prend-elle une décision d’embauche ?",
     a: "Non. Elle recueille des faits : expérience, disponibilité, créneau, attente salariale, questions. Elle ne note pas, ne classe pas et ne dit jamais si la personne est retenue. Une personne de l’agence lit le compte rendu et décide.",
   },
   {
@@ -151,6 +151,12 @@ const FAQ = [
   },
 ];
 
+const SERVICE_LINKS = [
+  { href: "/services/logiciel-entretien-ia", label: "Logiciel d’entretien IA" },
+  { href: "/services/entretien-video-ia-recrutement", label: "Entretien vidéo IA pour le recrutement" },
+  { href: "/services/prequalification-candidats-interim", label: "Préqualification candidats intérim" },
+];
+
 export default function Home() {
   return (
     <div className="flex min-h-svh flex-col font-grotesk">
@@ -160,7 +166,7 @@ export default function Home() {
         <RolesMarquee />
 
         <Section id="fonctionnement">
-          <Title>Une plateforme pour recevoir tous vos candidats</Title>
+          <Title>Comment se passe un entretien IA en recrutement</Title>
           <div data-reveal className="mt-12">
             <ProductTour steps={TOUR} />
           </div>
@@ -296,38 +302,62 @@ export default function Home() {
           <p className="mt-10 text-center text-sm text-muted-foreground/80">Caractéristiques du produit, pas des moyennes clients.</p>
         </Section>
 
-        <Section id="faq" tone="band">
-          <Title>Foire aux questions</Title>
-          <Accordion data-reveal type="single" collapsible className="mx-auto mt-10 w-full max-w-3xl">
-            {FAQ.map((item, i) => (
-              <AccordionItem key={item.q} value={`q${i}`} className="border-border">
-                <AccordionTrigger className="items-center py-5 text-[17px] hover:no-underline">{item.q}</AccordionTrigger>
-                <AccordionContent className="text-base leading-relaxed text-muted-foreground">{item.a}</AccordionContent>
-              </AccordionItem>
+        <Section id="services-seo">
+          <Title intro="Chaque prestation a sa page : une recherche d’acheteur, une réponse claire.">
+            Nos services
+          </Title>
+          <ul className="mx-auto mt-10 max-w-2xl divide-y divide-border border-y border-border">
+            {SERVICE_LINKS.map((item, i) => (
+              <li key={item.href} data-reveal style={at(i)}>
+                <Link
+                  href={item.href}
+                  className="flex items-center justify-between gap-4 py-5 text-lg tracking-tight transition-colors hover:text-primary"
+                >
+                  {item.label}
+                  <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" />
+                </Link>
+              </li>
             ))}
-          </Accordion>
+          </ul>
+          <p data-reveal className="mt-6 text-center text-sm text-muted-foreground">
+            <Link href="/services" className="underline-offset-2 hover:underline">
+              Voir tous les services
+            </Link>
+          </p>
+        </Section>
+
+        <Section id="faq" tone="band">
+          <Title>Questions courantes</Title>
+          <dl className="mx-auto mt-10 w-full max-w-3xl divide-y divide-border border-y border-border">
+            {FAQ.map((item, i) => (
+              <div key={item.q} data-reveal style={at(i)} className="py-6">
+                <dt className="text-[17px] font-medium tracking-tight">{item.q}</dt>
+                <dd className="mt-3 text-base leading-relaxed text-muted-foreground">{item.a}</dd>
+              </div>
+            ))}
+          </dl>
         </Section>
 
         <section id="contact" className="scroll-mt-16 bg-[#0d2b27] px-6 py-20 text-center text-white sm:py-28">
           <h2 data-reveal className="headline mx-auto max-w-5xl text-[clamp(2.6rem,6vw,5rem)]">
-            Contactez-nous.
+            Demander un devis
           </h2>
           <p data-reveal style={at(1)} className="mx-auto mt-7 max-w-xl text-lg leading-relaxed text-white/70">
-            Un besoin précis, un volume à absorber, une démo privée : dites-nous où vous en êtes. On revient vers vous
-            rapidement.
+            Un volume de premiers entretiens à absorber, une démo privée : décrivez votre contexte. On revient vers
+            vous rapidement.
           </p>
           <div data-reveal style={at(2)} className="mt-10 flex flex-wrap justify-center gap-3">
             <Link
-              href="/contact"
+              href="/contact?devis"
               className="press inline-flex h-12 items-center gap-2 rounded-md bg-white px-7 text-[15px] font-medium text-[#0d2b27] transition-colors hover:bg-white/90"
             >
-              Nous écrire <ArrowRightIcon className="size-4" />
+              Demander un devis <ArrowRightIcon className="size-4" />
             </Link>
             <Link
-              href="/contact?devis"
+              href="/contact"
               className="press inline-flex h-12 items-center rounded-md border border-white/25 px-7 text-[15px] font-medium text-white transition-colors hover:bg-white/10"
             >
-              Demander un devis
+              Nous écrire
             </Link>
           </div>
         </section>

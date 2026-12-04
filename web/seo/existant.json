@@ -1,0 +1,127 @@
+{
+  "schema": "seo-playbook/existant@1",
+  "releve_le": "2026-12-04",
+  "site": "https://siveva.com",
+  "sources": [
+    {
+      "source": "seo/routes.txt",
+      "type": "liste",
+      "pages": 8
+    }
+  ],
+  "notes": [],
+  "pages": [
+    {
+      "path": "/",
+      "title": "",
+      "h1": [],
+      "mots": null,
+      "clics": 0,
+      "impressions": 0,
+      "requetes": [],
+      "noindex": false,
+      "langue": null,
+      "sources": [
+        "liste"
+      ]
+    },
+    {
+      "path": "/confidentialite",
+      "title": "",
+      "h1": [],
+      "mots": null,
+      "clics": 0,
+      "impressions": 0,
+      "requetes": [],
+      "noindex": false,
+      "langue": null,
+      "sources": [
+        "liste"
+      ]
+    },
+    {
+      "path": "/contact",
+      "title": "",
+      "h1": [],
+      "mots": null,
+      "clics": 0,
+      "impressions": 0,
+      "requetes": [],
+      "noindex": false,
+      "langue": null,
+      "sources": [
+        "liste"
+      ]
+    },
+    {
+      "path": "/demo",
+      "title": "",
+      "h1": [],
+      "mots": null,
+      "clics": 0,
+      "impressions": 0,
+      "requetes": [],
+      "noindex": false,
+      "langue": null,
+      "sources": [
+        "liste"
+      ]
+    },
+    {
+      "path": "/forgot-password",
+      "title": "",
+      "h1": [],
+      "mots": null,
+      "clics": 0,
+      "impressions": 0,
+      "requetes": [],
+      "noindex": false,
+      "langue": null,
+      "sources": [
+        "liste"
+      ]
+    },
+    {
+      "path": "/login",
+      "title": "",
+      "h1": [],
+      "mots": null,
+      "clics": 0,
+      "impressions": 0,
+      "requetes": [],
+      "noindex": false,
+      "langue": null,
+      "sources": [
+        "liste"
+      ]
+    },
+    {
+      "path": "/reset-password",
+      "title": "",
+      "h1": [],
+      "mots": null,
+      "clics": 0,
+      "impressions": 0,
+      "requetes": [],
+      "noindex": false,
+      "langue": null,
+      "sources": [
+        "liste"
+      ]
+    },
+    {
+      "path": "/signup",
+      "title": "",
+      "h1": [],
+      "mots": null,
+      "clics": 0,
+      "impressions": 0,
+      "requetes": [],
+      "noindex": false,
+      "langue": null,
+      "sources": [
+        "liste"
+      ]
+    }
+  ]
+}

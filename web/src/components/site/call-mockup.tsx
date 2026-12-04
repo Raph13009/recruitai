@@ -17,7 +17,7 @@ export function CallMockup({ portrait, className }: { portrait?: string; classNa
           <span className="size-2.5 rounded-full bg-foreground/15" />
           <span className="size-2.5 rounded-full bg-foreground/15" />
           <span className="ml-3 truncate text-[11px] text-muted-foreground">Agent de quai · Interim Express</span>
-          <span className="ml-auto rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground">03:12</span>
+          <span className="ml-auto rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground">en cours</span>
         </div>
 
         <div className="relative aspect-video overflow-hidden rounded-2xl bg-card">
@@ -53,7 +53,7 @@ export function CallMockup({ portrait, className }: { portrait?: string; classNa
           </div>
 
           <p className="absolute inset-x-3 bottom-3 mx-auto w-fit max-w-[92%] rounded-lg bg-black/65 px-3 py-1.5 text-center text-[13px] leading-snug text-white backdrop-blur sm:text-sm">
-            D’accord. Quel créneau vous convient : 6:00–13:00 ou 13:00–20:00 ?
+            D’accord. Quel créneau vous convient : le matin ou l’après-midi ?
           </p>
         </div>
 

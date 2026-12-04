@@ -1,0 +1,109 @@
+{
+  "schema": "seo-playbook/suggestions@1",
+  "date": "2026-12-04",
+  "source": "saisie semi-automatique Google (fr)",
+  "mots_cles": [
+    {
+      "mot_cle": "entretien ia recrutement",
+      "url": "/",
+      "graine": false,
+      "attestee": true,
+      "suggestions": [
+        "entretien recrutement ia",
+        "entretien embauche ia"
+      ]
+    },
+    {
+      "mot_cle": "entretien vidéo ia recrutement",
+      "url": "/services/entretien-video-ia-recrutement",
+      "graine": false,
+      "attestee": false,
+      "suggestions": []
+    },
+    {
+      "mot_cle": "préqualification candidats intérim",
+      "url": "/services/prequalification-candidats-interim",
+      "graine": false,
+      "attestee": false,
+      "suggestions": []
+    },
+    {
+      "mot_cle": "entretien automatisé recrutement",
+      "url": "/services/entretien-automatise-recrutement",
+      "graine": false,
+      "attestee": false,
+      "suggestions": []
+    },
+    {
+      "mot_cle": "logiciel entretien ia",
+      "url": "/services/logiciel-entretien-ia",
+      "graine": false,
+      "attestee": true,
+      "suggestions": [
+        "logiciel ia entretien",
+        "application ia entretien"
+      ]
+    },
+    {
+      "mot_cle": "entretien ia en visio agences d'intérim",
+      "url": "/services/entretien-ia-visio-agences-interim",
+      "graine": false,
+      "attestee": false,
+      "suggestions": []
+    },
+    {
+      "mot_cle": "préqualification candidats intérim logistique",
+      "url": "/services/prequalification-candidats-interim-logistique",
+      "graine": false,
+      "attestee": false,
+      "suggestions": []
+    },
+    {
+      "mot_cle": "entretien ia ou recruteur",
+      "url": "/entretien-ia-ou-recruteur",
+      "graine": false,
+      "attestee": false,
+      "suggestions": []
+    },
+    {
+      "mot_cle": "chatbot recrutement ou entretien vidéo",
+      "url": "/chatbot-recrutement-ou-entretien-video",
+      "graine": false,
+      "attestee": false,
+      "suggestions": []
+    },
+    {
+      "mot_cle": "siveva avis",
+      "url": "/avis",
+      "graine": false,
+      "attestee": false,
+      "suggestions": []
+    }
+  ],
+  "idees": [
+    {
+      "requete": "entretien embauche ia",
+      "intention": "achat",
+      "locale": false,
+      "depuis": "entretien ia recrutement",
+      "nom_propre": false
+    },
+    {
+      "requete": "application ia entretien",
+      "intention": "achat",
+      "locale": false,
+      "depuis": "logiciel entretien ia",
+      "nom_propre": false
+    }
+  ],
+  "questions": [],
+  "a_juger": [],
+  "erreurs": [],
+  "interrompu": false,
+  "resume": {
+    "mots_cles": 10,
+    "attestes": 2,
+    "idees": 2,
+    "questions": 0
+  }
+}

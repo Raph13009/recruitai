@@ -1,0 +1,12 @@
+/
+/contact
+/confidentialite
+/mentions-legales
+/services
+/services/logiciel-entretien-ia
+/services/entretien-video-ia-recrutement
+/demo
+/login
+/signup
+/forgot-password
+/reset-password

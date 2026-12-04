@@ -1,0 +1,438 @@
+{
+  "schema": "seo-playbook/plan@1",
+  "client": "Siveva",
+  "site": "https://siveva.com",
+  "genere_le": "2026-12-04",
+  "hub": "/services/",
+  "portee": "nationale",
+  "ville_principale": null,
+  "pages": [
+    {
+      "id": "accueil",
+      "type": "accueil",
+      "mot_cle": "entretien ia recrutement",
+      "naturel": "Entretien IA en recrutement",
+      "url": "/",
+      "title": "Entretien IA en recrutement | Compte rendu factuel, sans score | Siveva",
+      "title_base": "Entretien IA en recrutement | … | Siveva",
+      "h1_base": "Entretien IA en recrutement",
+      "vague": 1,
+      "liens_vers": [
+        "/services/",
+        "/services/entretien-video-ia-recrutement",
+        "/services/prequalification-candidats-interim",
+        "/services/entretien-automatise-recrutement"
+      ],
+      "statut": "publiee",
+      "volume": null,
+      "source_volume": null,
+      "notes": [],
+      "ville": null,
+      "origine": "existante",
+      "existante": {
+        "url": "/",
+        "confiance": "fiche",
+        "raison": "adresse indiquée dans la fiche client",
+        "mots": null,
+        "clics": 0,
+        "impressions": 0,
+        "title": ""
+      },
+      "ordre": 1,
+      "date_publication": "2026-12-04"
+    },
+    {
+      "id": "hub",
+      "type": "hub",
+      "mot_cle": null,
+      "naturel": "Nos services",
+      "url": "/services/",
+      "title": "Nos services | Entretien IA en visio | Siveva",
+      "title_base": "Nos services | … | Siveva",
+      "h1_base": "Nos services",
+      "vague": 1,
+      "liens_vers": [
+        "/services/entretien-video-ia-recrutement",
+        "/services/prequalification-candidats-interim",
+        "/services/entretien-automatise-recrutement",
+        "/services/logiciel-entretien-ia",
+        "/services/entretien-ia-visio-agences-interim",
+        "/services/prequalification-candidats-interim-logistique",
+        "/entretien-ia-ou-recruteur",
+        "/chatbot-recrutement-ou-entretien-video"
+      ],
+      "statut": "a_ecrire",
+      "volume": null,
+      "source_volume": null,
+      "notes": [
+        "liste toutes les pages de service ; lié dans le pied de page de tout le site"
+      ],
+      "origine": "nouvelle",
+      "ordre": 2
+    },
+    {
+      "id": "service-entretien-video-ia-recrutement",
+      "type": "service",
+      "mot_cle": "entretien vidéo ia recrutement",
+      "naturel": "Entretien vidéo IA pour le recrutement",
+      "url": "/services/entretien-video-ia-recrutement",
+      "title": "Entretien vidéo IA pour le recrutement | Sans score | Siveva",
+      "title_base": "Entretien vidéo IA pour le recrutement | … | Siveva",
+      "h1_base": "Entretien vidéo IA pour le recrutement",
+      "vague": 1,
+      "liens_vers": [
+        "/services/",
+        "/services/prequalification-candidats-interim",
+        "/services/entretien-automatise-recrutement"
+      ],
+      "statut": "publiee",
+      "volume": null,
+      "source_volume": null,
+      "notes": [],
+      "ville": null,
+      "service": "entretien vidéo IA",
+      "origine": "nouvelle",
+      "ordre": 3,
+      "date_publication": "2026-12-04"
+    },
+    {
+      "id": "service-prequalification-candidats-interim",
+      "type": "service",
+      "mot_cle": "préqualification candidats intérim",
+      "naturel": "Préqualification de candidats pour l'intérim",
+      "url": "/services/prequalification-candidats-interim",
+      "title": "Préqualification de candidats pour l'intérim | dès le lien reçu | Siveva",
+      "title_base": "Préqualification de candidats pour l'intérim | … | Siveva",
+      "h1_base": "Préqualification de candidats pour l'intérim",
+      "vague": 1,
+      "liens_vers": [
+        "/services/",
+        "/services/entretien-automatise-recrutement",
+        "/services/logiciel-entretien-ia"
+      ],
+      "statut": "a_ecrire",
+      "volume": null,
+      "source_volume": null,
+      "notes": [],
+      "ville": null,
+      "service": "préqualification candidats intérim",
+      "origine": "nouvelle",
+      "ordre": 4
+    },
+    {
+      "id": "service-entretien-automatise-recrutement",
+      "type": "service",
+      "mot_cle": "entretien automatisé recrutement",
+      "naturel": "Entretien automatisé de recrutement",
+      "url": "/services/entretien-automatise-recrutement",
+      "title": "Entretien automatisé de recrutement | compte rendu factuel, sans score | Siveva",
+      "title_base": "Entretien automatisé de recrutement | … | Siveva",
+      "h1_base": "Entretien automatisé de recrutement",
+      "vague": 1,
+      "liens_vers": [
+        "/services/",
+        "/services/logiciel-entretien-ia",
+        "/services/entretien-video-ia-recrutement"
+      ],
+      "statut": "a_ecrire",
+      "volume": null,
+      "source_volume": null,
+      "notes": [],
+      "ville": null,
+      "service": "entretien automatisé recrutement",
+      "origine": "nouvelle",
+      "ordre": 5
+    },
+    {
+      "id": "service-logiciel-entretien-ia",
+      "type": "service",
+      "mot_cle": "logiciel entretien ia",
+      "naturel": "Logiciel d'entretien IA",
+      "url": "/services/logiciel-entretien-ia",
+      "title": "Logiciel d'entretien IA | Compte rendu factuel, sans score | Siveva",
+      "title_base": "Logiciel d'entretien IA | … | Siveva",
+      "h1_base": "Logiciel d'entretien IA",
+      "vague": 1,
+      "liens_vers": [
+        "/services/",
+        "/services/entretien-video-ia-recrutement",
+        "/services/prequalification-candidats-interim"
+      ],
+      "statut": "publiee",
+      "volume": null,
+      "source_volume": null,
+      "notes": [],
+      "ville": null,
+      "service": "logiciel entretien IA",
+      "origine": "nouvelle",
+      "date_publication": "2026-12-04",
+      "ordre": 6
+    },
+    {
+      "id": "a-propos",
+      "type": "fixe",
+      "mot_cle": null,
+      "naturel": "À propos",
+      "url": "/a-propos",
+      "title": "À propos | Siveva",
+      "title_base": "À propos | Siveva",
+      "h1_base": "À propos",
+      "vague": 1,
+      "liens_vers": [
+        "/services/"
+      ],
+      "statut": "a_ecrire",
+      "volume": null,
+      "source_volume": null,
+      "notes": [],
+      "origine": "nouvelle",
+      "ordre": 7
+    },
+    {
+      "id": "contact",
+      "type": "fixe",
+      "mot_cle": null,
+      "naturel": "Contact",
+      "url": "/contact",
+      "title": "Contact & devis | Siveva",
+      "title_base": "Contact | Siveva",
+      "h1_base": "Contact",
+      "vague": 1,
+      "liens_vers": [
+        "/services/"
+      ],
+      "statut": "a_reprendre",
+      "volume": null,
+      "source_volume": null,
+      "notes": [],
+      "origine": "existante",
+      "existante": {
+        "url": "/contact",
+        "confiance": "fiche",
+        "raison": "adresse indiquée dans la fiche client",
+        "mots": null,
+        "clics": 0,
+        "impressions": 0,
+        "title": ""
+      },
+      "ordre": 8
+    },
+    {
+      "id": "mentions-legales",
+      "type": "fixe",
+      "mot_cle": null,
+      "naturel": "Mentions légales",
+      "url": "/mentions-legales",
+      "title": "Mentions légales | Siveva",
+      "title_base": "Mentions légales | Siveva",
+      "h1_base": "Mentions légales",
+      "vague": 1,
+      "liens_vers": [
+        "/services/"
+      ],
+      "statut": "publiee",
+      "volume": null,
+      "source_volume": null,
+      "notes": [],
+      "origine": "nouvelle",
+      "ordre": 9
+    },
+    {
+      "id": "confidentialite",
+      "type": "fixe",
+      "mot_cle": null,
+      "naturel": "Politique de confidentialité",
+      "url": "/confidentialite",
+      "title": "Politique de confidentialité | Siveva",
+      "title_base": "Politique de confidentialité | Siveva",
+      "h1_base": "Politique de confidentialité",
+      "vague": 1,
+      "liens_vers": [
+        "/services/"
+      ],
+      "statut": "a_reprendre",
+      "volume": null,
+      "source_volume": null,
+      "notes": [],
+      "origine": "existante",
+      "existante": {
+        "url": "/confidentialite",
+        "confiance": "fiche",
+        "raison": "adresse indiquée dans la fiche client",
+        "mots": null,
+        "clics": 0,
+        "impressions": 0,
+        "title": ""
+      },
+      "ordre": 10
+    },
+    {
+      "id": "public-entretien-ia-visio-agences-interim",
+      "type": "public",
+      "mot_cle": "entretien ia en visio agences d'intérim",
+      "naturel": "Entretien IA en visio pour les agences d'intérim",
+      "url": "/services/entretien-ia-visio-agences-interim",
+      "title": "",
+      "title_base": "Entretien IA en visio pour les agences d'intérim | … | Siveva",
+      "h1_base": "Entretien IA en visio pour les agences d'intérim",
+      "vague": 3,
+      "liens_vers": [
+        "/services/",
+        "/"
+      ],
+      "statut": "a_ecrire",
+      "volume": null,
+      "source_volume": null,
+      "notes": [],
+      "ville": null,
+      "service": "entretien IA en visio",
+      "origine": "nouvelle",
+      "ordre": 11
+    },
+    {
+      "id": "public-prequalification-candidats-interim-logistique",
+      "type": "public",
+      "mot_cle": "préqualification candidats intérim logistique",
+      "naturel": "Préqualification candidats intérim pour la logistique",
+      "url": "/services/prequalification-candidats-interim-logistique",
+      "title": "",
+      "title_base": "Préqualification candidats intérim pour la logistique | … | Siveva",
+      "h1_base": "Préqualification candidats intérim pour la logistique",
+      "vague": 3,
+      "liens_vers": [
+        "/services/",
+        "/services/prequalification-candidats-interim"
+      ],
+      "statut": "a_ecrire",
+      "volume": null,
+      "source_volume": null,
+      "notes": [],
+      "ville": null,
+      "service": "préqualification candidats intérim",
+      "origine": "nouvelle",
+      "ordre": 12
+    },
+    {
+      "id": "comparaison-entretien-ia-ou-recruteur",
+      "type": "comparaison",
+      "mot_cle": "entretien ia ou recruteur",
+      "naturel": "Entretien IA ou recruteur",
+      "url": "/entretien-ia-ou-recruteur",
+      "title": "",
+      "title_base": "Entretien IA ou recruteur | … | Siveva",
+      "h1_base": "Entretien IA ou recruteur",
+      "vague": 3,
+      "liens_vers": [
+        "/services/",
+        "/"
+      ],
+      "statut": "a_ecrire",
+      "volume": null,
+      "source_volume": null,
+      "notes": [
+        "comparaison de catégories : n'écrire qu'avec des faits vérifiables"
+      ],
+      "origine": "nouvelle",
+      "ordre": 13
+    },
+    {
+      "id": "comparaison-chatbot-recrutement-ou-entretien-video",
+      "type": "comparaison",
+      "mot_cle": "chatbot recrutement ou entretien vidéo",
+      "naturel": "Chatbot recrutement ou entretien vidéo",
+      "url": "/chatbot-recrutement-ou-entretien-video",
+      "title": "",
+      "title_base": "Chatbot recrutement ou entretien vidéo | … | Siveva",
+      "h1_base": "Chatbot recrutement ou entretien vidéo",
+      "vague": 3,
+      "liens_vers": [
+        "/services/",
+        "/"
+      ],
+      "statut": "a_ecrire",
+      "volume": null,
+      "source_volume": null,
+      "notes": [
+        "comparaison de catégories : n'écrire qu'avec des faits vérifiables"
+      ],
+      "origine": "nouvelle",
+      "ordre": 14
+    },
+    {
+      "id": "avis",
+      "type": "avis",
+      "mot_cle": "siveva avis",
+      "naturel": "Avis sur Siveva",
+      "url": "/avis",
+      "title": "",
+      "title_base": "Avis sur Siveva | … | Siveva",
+      "h1_base": "Avis sur Siveva",
+      "vague": 3,
+      "liens_vers": [
+        "/services/"
+      ],
+      "statut": "ecartee",
+      "volume": null,
+      "source_volume": null,
+      "notes": [
+        "page d'avis : tous les avis, ou les plus récents dans l'ordre chronologique, sans sélection, chacun avec sa source et sa date ; dire s'ils sont contrôlés et comment (art. L111-7-2) ; lien vers la plateforme",
+        "aucun avis dans la fiche : page à écrire quand le client en aura"
+      ],
+      "origine": "nouvelle",
+      "ordre": 15
+    }
+  ],
+  "ecartes": [],
+  "alertes": [
+    "Volumes de recherche non renseignés : priorités fixées par le métier. Pour les chiffrer gratuitement, voir seo/MOTS-CLES-A-CHIFFRER.md (Keyword Planner et Google Trends).",
+    "Portée nationale : mots-clés sans ville, plus disputés qu'une recherche locale. Vérifier qu'ils existent (suggest.py) et préférer les formes précises : prestation nommée, « pour [public] », comparaison.",
+    "3 page(s) du plan existent déjà sur le site : adresse conservée, statut « à reprendre » (réécrire en place, ne pas créer une seconde page)."
+  ],
+  "pages_de_ville": 0,
+  "site_existant": {
+    "releve_le": "2026-12-04",
+    "pages": 8,
+    "sources": [
+      "seo/routes.txt"
+    ],
+    "notes": []
+  },
+  "existantes_hors_plan": [
+    {
+      "url": "/demo",
+      "title": "",
+      "clics": 0,
+      "impressions": 0,
+      "note": "hors des recherches d'acheteurs du plan : la garder si elle sert aux visiteurs"
+    },
+    {
+      "url": "/forgot-password",
+      "title": "",
+      "clics": 0,
+      "impressions": 0,
+      "note": "hors des recherches d'acheteurs du plan : la garder si elle sert aux visiteurs"
+    },
+    {
+      "url": "/login",
+      "title": "",
+      "clics": 0,
+      "impressions": 0,
+      "note": "hors des recherches d'acheteurs du plan : la garder si elle sert aux visiteurs"
+    },
+    {
+      "url": "/reset-password",
+      "title": "",
+      "clics": 0,
+      "impressions": 0,
+      "note": "hors des recherches d'acheteurs du plan : la garder si elle sert aux visiteurs"
+    },
+    {
+      "url": "/signup",
+      "title": "",
+      "clics": 0,
+      "impressions": 0,
+      "note": "hors des recherches d'acheteurs du plan : la garder si elle sert aux visiteurs"
+    }
+  ],
+  "redirections": []
+}

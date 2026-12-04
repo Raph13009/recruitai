@@ -1,0 +1,60 @@
+{
+  "schema": "seo-playbook/autopilot@1",
+  "genere_le": "2026-12-04",
+  "client": "Siveva",
+  "etapes": [
+    {
+      "nom": "Plan des pages",
+      "etat": "fait",
+      "detail": "15 pages (vague 1 : 10, vague 2 : 0, vague 3 : 5)."
+    },
+    {
+      "nom": "Suggestions Google",
+      "etat": "sauté",
+      "detail": "--no-network"
+    },
+    {
+      "nom": "Search Console",
+      "etat": "sauté",
+      "detail": "--no-network"
+    }
+  ],
+  "travail": {
+    "budget_pages": 2,
+    "indexation": [],
+    "actions": [],
+    "pages": [
+      {
+        "id": "accueil",
+        "url": "/",
+        "mot_cle": "entretien ia recrutement",
+        "naturel": "Entretien IA en recrutement",
+        "type": "accueil",
+        "en_ligne": true
+      },
+      {
+        "id": "service-entretien-video-ia-recrutement",
+        "url": "/services/entretien-video-ia-recrutement",
+        "mot_cle": "entretien vidéo ia recrutement",
+        "naturel": "Entretien vidéo IA pour le recrutement",
+        "type": "service",
+        "en_ligne": false
+      }
+    ],
+    "idees": [],
+    "faq": [],
+    "a_confirmer": [
+      {
+        "sujet": "recherches sans page du plan",
+        "question": "Autres recherches vues chez Google, avec des mots absents de la fiche : « entretien embauche ia », « application ia entretien ». Lesquelles correspondent à une offre réelle du client ?",
+        "origine": "2 idée(s) vue(s) chez Google"
+      }
+    ],
+    "compte": {
+      "adoptable": 0,
+      "variante": 0,
+      "a_confirmer": 2,
+      "ecartee": 0
+    }
+  }
+}
