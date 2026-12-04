@@ -66,7 +66,7 @@ services:
       ALLOW_DEMO_LOGIN: ${ALLOW_DEMO_LOGIN:-false}
       PUBLIC_DEMO: ${PUBLIC_DEMO:-true}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-3.1-flash-live-preview}
+      GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-4-live}
       GEMINI_VOICE: ${GEMINI_VOICE:-Aoede}
       LIVEAVATAR_API_KEY: ${LIVEAVATAR_API_KEY:-}
       LIVEAVATAR_AVATAR_ID: ${LIVEAVATAR_AVATAR_ID:-}
@@ -161,7 +161,7 @@ services:
         condition: service_completed_successfully
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-3.1-flash-live-preview}
+      GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-4-live}
       GEMINI_VOICE: ${GEMINI_VOICE:-Aoede}
       LIVEAVATAR_API_KEY: ${LIVEAVATAR_API_KEY:-}
       LIVEAVATAR_AVATAR_ID: ${LIVEAVATAR_AVATAR_ID:-}

@@ -47,7 +47,7 @@ async function checkGemini() {
     return;
   }
   const key = process.env.GEMINI_API_KEY || process.env.google_api_key;
-  const model = process.env.GEMINI_LIVE_MODEL || "gemini-3.1-flash-live-preview";
+  const model = process.env.GEMINI_LIVE_MODEL || "gemini-4-live";
   // List models is free-ish metadata; avoids opening a Live WebSocket.
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=5`);
   if (!res.ok) {

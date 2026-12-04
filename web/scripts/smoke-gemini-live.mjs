@@ -11,7 +11,7 @@ if (!apiKey) {
   process.exit(1);
 }
 
-const model = process.env.GEMINI_LIVE_MODEL || "gemini-3.1-flash-live-preview";
+const model = process.env.GEMINI_LIVE_MODEL || "gemini-4-live";
 const voice = process.env.GEMINI_VOICE || "Aoede";
 
 const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta" } });
@@ -28,7 +28,10 @@ await new Promise(async (resolve, reject) => {
         responseModalities: [Modality.AUDIO],
         systemInstruction:
           "Tu es Camille, recruteuse IA pour Interim Express. Le poste est à Lyon, pas à Paris. Réponds en français, très brièvement. Ne scores pas.",
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+        speechConfig: {
+          languageCode: "fr-FR",
+          voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } },
+        },
         outputAudioTranscription: {},
       },
       callbacks: {
