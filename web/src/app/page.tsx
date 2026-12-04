@@ -182,20 +182,17 @@ export default function Home() {
                   </div>
                   <h3 className="mt-8 text-xl tracking-tight">{trade.title}</h3>
                   <p className="mt-3 flex-1 leading-relaxed text-muted-foreground">{trade.text}</p>
-                  <Link href="/demo" className="mt-6 inline-flex w-fit items-center gap-1.5 font-medium text-primary">
-                    Essayer <ArrowRightIcon className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-                  </Link>
                 </article>
               </li>
             ))}
             <li data-reveal style={at(TRADES.length)}>
               <Link
-                href="/demo"
+                href="/contact?devis"
                 className="press group flex h-full min-h-56 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-primary/35 p-6 text-center transition-colors hover:bg-card"
               >
                 <ArrowRightIcon className="size-6 text-primary transition-transform duration-200 group-hover:translate-x-1" />
-                <span className="text-lg">Passer l’entretien de démonstration</span>
-                <span className="text-sm text-muted-foreground">Un poste fictif, cinq minutes, sans inscription.</span>
+                <span className="text-lg">Demander un devis</span>
+                <span className="text-sm text-muted-foreground">On dimensionne Siveva à votre volume de recrutements.</span>
               </Link>
             </li>
           </ul>
@@ -311,26 +308,26 @@ export default function Home() {
           </Accordion>
         </Section>
 
-        <section className="px-6 py-20 text-center sm:py-32">
-          <h2 data-reveal className="headline mx-auto max-w-5xl text-[clamp(2.6rem,6vw,5rem)] text-foreground/90">
-            Vos candidats méritent mieux qu’un rappel dans trois jours.
+        <section id="contact" className="scroll-mt-16 bg-[#0d2b27] px-6 py-20 text-center text-white sm:py-28">
+          <h2 data-reveal className="headline mx-auto max-w-5xl text-[clamp(2.6rem,6vw,5rem)]">
+            Contactez-nous.
           </h2>
-          <p data-reveal style={at(1)} className="mx-auto mt-7 max-w-xl text-lg leading-relaxed text-muted-foreground">
-            Passez l’entretien vous-même : cinq minutes suffisent. Puis ouvrez le compte rendu dans l’espace recruteur
-            de démonstration.
+          <p data-reveal style={at(1)} className="mx-auto mt-7 max-w-xl text-lg leading-relaxed text-white/70">
+            Un besoin précis, un volume à absorber, une démo privée : dites-nous où vous en êtes. On revient vers vous
+            rapidement.
           </p>
           <div data-reveal style={at(2)} className="mt-10 flex flex-wrap justify-center gap-3">
             <Link
-              href="/demo"
-              className="press inline-flex h-12 items-center gap-2 rounded-md bg-primary px-7 text-[15px] font-medium text-primary-foreground transition-colors hover:bg-[#0a4f44]"
+              href="/contact"
+              className="press inline-flex h-12 items-center gap-2 rounded-md bg-white px-7 text-[15px] font-medium text-[#0d2b27] transition-colors hover:bg-white/90"
             >
-              Essayer l’entretien <ArrowRightIcon className="size-4" />
+              Nous écrire <ArrowRightIcon className="size-4" />
             </Link>
             <Link
-              href="/signup"
-              className="press inline-flex h-12 items-center rounded-md border border-border bg-card px-7 text-[15px] font-medium transition-colors hover:bg-secondary"
+              href="/contact?devis"
+              className="press inline-flex h-12 items-center rounded-md border border-white/25 px-7 text-[15px] font-medium text-white transition-colors hover:bg-white/10"
             >
-              Créer un compte agence
+              Demander un devis
             </Link>
           </div>
         </section>

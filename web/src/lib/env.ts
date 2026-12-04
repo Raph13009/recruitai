@@ -66,7 +66,9 @@ export const env = {
 
   // --- Email (Resend). Absent key = invitations still create links; email is skipped locally. ---
   resendApiKey: () => read("RESEND_API_KEY"),
-  resendFrom: () => read("RESEND_FROM") ?? "Siveva <onboarding@resend.dev>",
+  resendFrom: () => read("RESEND_FROM") ?? "Siveva <contact@siveva.com>",
+  /** Inbox for public contact / devis forms. */
+  contactTo: () => read("CONTACT_TO") ?? "raphaellevy027@gmail.com",
 };
 
 export function requireEnv(value: string | undefined, label: string): string {

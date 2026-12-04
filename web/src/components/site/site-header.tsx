@@ -6,6 +6,7 @@ const LINKS = [
   { href: "/#metiers", label: "Métiers" },
   { href: "/#garde-fous", label: "Garde-fous" },
   { href: "/#faq", label: "Questions" },
+  { href: "/contact", label: "Contact" },
 ];
 
 export function SiteHeader() {
@@ -25,10 +26,10 @@ export function SiteHeader() {
             Connexion
           </Link>
           <Link
-            href="/demo"
+            href="/contact?devis"
             className="press inline-flex h-10 items-center rounded-md bg-primary px-4 text-[15px] font-medium text-primary-foreground transition-colors hover:bg-[#0a4f44]"
           >
-            Essayer l’entretien
+            Demander un devis
           </Link>
         </div>
       </div>

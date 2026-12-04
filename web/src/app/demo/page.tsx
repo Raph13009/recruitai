@@ -11,6 +11,7 @@ import { listScenarioCards } from "@/lib/scenarios";
 export const metadata = {
   title: "Essayer l’entretien",
   description: "Choisissez un scénario de démonstration et passez l’entretien avec Camille.",
+  robots: { index: false, follow: false },
 };
 
 export default function DemoPage({ searchParams }: PageProps<"/demo">) {

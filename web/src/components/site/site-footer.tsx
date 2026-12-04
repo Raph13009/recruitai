@@ -5,7 +5,6 @@ const COLUMNS = [
   {
     title: "Produit",
     links: [
-      { href: "/demo", label: "Essayer l’entretien" },
       { href: "/#fonctionnement", label: "Fonctionnement" },
       { href: "/#garde-fous", label: "Garde-fous" },
       { href: "/#faq", label: "Questions" },
@@ -16,11 +15,15 @@ const COLUMNS = [
     links: [
       { href: "/signup", label: "Créer un compte" },
       { href: "/login", label: "Connexion" },
+      { href: "/contact?devis", label: "Demander un devis" },
     ],
   },
   {
-    title: "Données",
-    links: [{ href: "/confidentialite", label: "Données et confidentialité" }],
+    title: "Contact",
+    links: [
+      { href: "/contact", label: "Nous contacter" },
+      { href: "/confidentialite", label: "Données et confidentialité" },
+    ],
   },
 ];
 
@@ -59,7 +62,7 @@ export function SiteFooter() {
         </nav>
       </div>
       <div className="mx-auto w-full max-w-7xl border-t border-white/10 px-6 py-6 text-[13px] text-foreground/45 sm:px-8">
-        © 2026 Siveva · Version MVP. Les postes et candidats de démonstration sont fictifs.
+        © 2026 Siveva · Version MVP.
       </div>
     </footer>
   );

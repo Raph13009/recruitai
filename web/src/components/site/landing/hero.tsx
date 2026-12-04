@@ -40,16 +40,16 @@ export function Hero() {
           </p>
           <div className="mt-9 flex flex-wrap gap-3 motion-safe:animate-hero-in [animation-delay:320ms]">
             <Link
-              href="/demo"
+              href="/contact"
               className="press inline-flex h-12 items-center gap-2 rounded-md bg-white px-6 text-[15px] font-medium text-[#0f1f1e] transition-colors hover:bg-white/90"
             >
-              Essayer l’entretien <ArrowRightIcon className="size-4" />
+              Contactez-nous <ArrowRightIcon className="size-4" />
             </Link>
             <Link
-              href="/signup"
+              href="/contact?devis"
               className="press inline-flex h-12 items-center rounded-md border border-white/25 px-6 text-[15px] font-medium text-white transition-colors hover:bg-white/10"
             >
-              Créer un compte agence
+              Demander un devis
             </Link>
           </div>
         </div>
