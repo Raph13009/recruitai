@@ -1,6 +1,6 @@
 "use server";
 
-import { EMPTY_FORM, text, type FormState } from "@/app/actions/form-state";
+import { text, type FormState } from "@/app/actions/form-state";
 import { sendContactEmail } from "@/lib/email/contact";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

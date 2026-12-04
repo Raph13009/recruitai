@@ -1,14 +1,16 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { ContactForm } from "@/components/site/contact-form";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export const metadata = {
   title: "Contact & devis",
   description: "Contactez Siveva ou demandez un devis pour déployer les entretiens IA dans votre agence.",
 };
 
-export default function ContactPage() {
+export default function ContactPage({ searchParams }: PageProps<"/contact">) {
   return (
     <div className="flex min-h-svh flex-col font-grotesk">
       <SiteHeader />
@@ -45,11 +47,19 @@ export default function ContactPage() {
             </p>
           </div>
           <div className="mt-12 rounded-3xl bg-card p-6 ring-1 ring-border sm:p-8 lg:mt-0">
-            <ContactForm />
+            <Suspense fallback={<Skeleton className="h-96 w-full rounded-2xl" />}>
+              <ContactFormLauncher searchParams={searchParams} />
+            </Suspense>
           </div>
         </section>
       </main>
       <SiteFooter />
     </div>
   );
+}
+
+async function ContactFormLauncher({ searchParams }: Pick<PageProps<"/contact">, "searchParams">) {
+  const params = await searchParams;
+  const defaultKind = params.devis !== undefined ? "devis" : "contact";
+  return <ContactForm defaultKind={defaultKind} />;
 }

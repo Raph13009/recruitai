@@ -10,14 +10,15 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-export function ContactForm({ className }: { className?: string }) {
+export function ContactForm({
+  className,
+  defaultKind = "contact",
+}: {
+  className?: string;
+  defaultKind?: "contact" | "devis";
+}) {
   const [state, action, pending] = useActionState(submitContact, EMPTY_FORM);
-  const [kind, setKind] = useState<"contact" | "devis">("contact");
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.has("devis")) setKind("devis");
-  }, []);
+  const [kind, setKind] = useState<"contact" | "devis">(defaultKind);
 
   useEffect(() => {
     if (state.ok) window.scrollTo({ top: 0, behavior: "smooth" });
