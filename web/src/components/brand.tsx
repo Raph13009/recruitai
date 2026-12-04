@@ -29,9 +29,7 @@ export function Brand({ href = "/", className }: { href?: string | null; classNa
       <span className="grid size-8 place-items-center rounded-full bg-brand text-brand-foreground">
         <Waveform className="h-3.5 gap-[2px] [&>span]:w-[2px]" />
       </span>
-      <span className="display text-xl font-semibold tracking-tight">
-        Recruit<span className="text-primary">AI</span>
-      </span>
+      <span className="display text-xl font-semibold tracking-tight">Siveva</span>
     </>
   );
   const classes = cn("inline-flex items-center gap-2.5", className);

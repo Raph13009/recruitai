@@ -1,6 +1,6 @@
 # RecruitAI — private stack for Dokploy (Compose).
 # Git source: https://github.com/Raph13009/recruitai (branch migrate/dokploy-private-pg)
-# Test host: recruitai-test.boostaiconsulting.com
+# Public host: siveva.com
 # DB has NO public ports. Migration talks to db over recruitai_internal only.
 
 services:
@@ -61,13 +61,13 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-recruitai}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-recruitai}
       DATABASE_SSL: "false"
       SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET required}
-      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://recruitai-test.boostaiconsulting.com}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://siveva.com}
       RECRUITAI_DATA_DIR: /data
       ALLOW_DEMO_LOGIN: ${ALLOW_DEMO_LOGIN:-false}
       PUBLIC_DEMO: ${PUBLIC_DEMO:-true}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-4-live}
-      GEMINI_VOICE: ${GEMINI_VOICE:-Aoede}
+      GEMINI_VOICE: ${GEMINI_VOICE:-Kore}
       LIVEAVATAR_API_KEY: ${LIVEAVATAR_API_KEY:-}
       LIVEAVATAR_AVATAR_ID: ${LIVEAVATAR_AVATAR_ID:-}
       LIVEAVATAR_SANDBOX: ${LIVEAVATAR_SANDBOX:-true}
@@ -82,7 +82,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
-      - traefik.http.routers.recruitai-web.rule=Host(`${TRAEFIK_HOST:-recruitai-test.boostaiconsulting.com}`)
+      - traefik.http.routers.recruitai-web.rule=Host(`${TRAEFIK_HOST:-siveva.com}`)
       - traefik.http.routers.recruitai-web.entrypoints=web
       - traefik.http.services.recruitai-web.loadbalancer.server.port=3000
     healthcheck:
@@ -141,7 +141,7 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-recruitai}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-recruitai}
       DATABASE_SSL: "false"
-      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://recruitai-test.boostaiconsulting.com}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://siveva.com}
       AUTH_VERIFY_LIMIT: ${AUTH_VERIFY_LIMIT:-3}
       SEND_RESET_EMAIL: ${SEND_RESET_EMAIL:-false}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
@@ -162,7 +162,7 @@ services:
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-4-live}
-      GEMINI_VOICE: ${GEMINI_VOICE:-Aoede}
+      GEMINI_VOICE: ${GEMINI_VOICE:-Kore}
       LIVEAVATAR_API_KEY: ${LIVEAVATAR_API_KEY:-}
       LIVEAVATAR_AVATAR_ID: ${LIVEAVATAR_AVATAR_ID:-}
       LIVEAVATAR_SANDBOX: ${LIVEAVATAR_SANDBOX:-true}

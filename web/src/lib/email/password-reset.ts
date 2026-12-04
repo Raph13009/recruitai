@@ -24,18 +24,18 @@ export function buildPasswordResetEmail(input: PasswordResetEmailInput): {
   text: string;
   html: string;
 } {
-  const subject = "Réinitialisation de votre mot de passe RecruitAI";
+  const subject = "Réinitialisation de votre mot de passe Siveva";
   const text = [
     `Bonjour,`,
     ``,
-    `Une demande de réinitialisation de mot de passe a été faite pour votre compte RecruitAI.`,
+    `Une demande de réinitialisation de mot de passe a été faite pour votre compte Siveva.`,
     `Ce lien est valide une heure et ne peut être utilisé qu’une seule fois :`,
     ``,
     input.resetUrl,
     ``,
     `Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.`,
     ``,
-    `— RecruitAI`,
+    `— Siveva`,
   ].join("\n");
 
   const html = `<!DOCTYPE html>
@@ -47,7 +47,7 @@ export function buildPasswordResetEmail(input: PasswordResetEmailInput): {
         <table role="presentation" width="100%" style="max-width:520px;background:#fffdf8;border-radius:16px;padding:32px 28px;border:1px solid #e5e0d6;">
           <tr>
             <td>
-              <p style="margin:0 0 4px;font-size:13px;letter-spacing:0.04em;text-transform:uppercase;color:#2f6b4f;">RecruitAI</p>
+              <p style="margin:0 0 4px;font-size:13px;letter-spacing:0.04em;text-transform:uppercase;color:#2f6b4f;">Siveva</p>
               <h1 style="margin:0 0 16px;font-size:22px;line-height:1.25;font-weight:600;">Réinitialiser votre mot de passe</h1>
               <p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#3a4650;">
                 Ce lien est valable <strong>une heure</strong> et ne peut être utilisé qu’une seule fois.

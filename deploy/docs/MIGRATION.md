@@ -37,4 +37,4 @@
 
 ## Bascule production
 
-Requiert accord explicite : domaine `recruitai.boostaiconsulting.com`, secrets prod (R2 inclus), arrêt progressif Vercel/Supabase.
+Requiert accord explicite : domaine `siveva.com`, secrets prod (R2 inclus), arrêt progressif Vercel/Supabase.

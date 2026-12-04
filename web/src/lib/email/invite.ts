@@ -30,7 +30,7 @@ export function buildInviteEmail(input: InviteEmailInput): { subject: string; te
     `Si le lien ne s’ouvre pas, copiez-le dans votre navigateur.`,
     ``,
     `L’équipe ${input.agencyName}`,
-    `— via RecruitAI`,
+    `— via Siveva`,
   ].join("\n");
 
   const html = `<!DOCTYPE html>
@@ -42,7 +42,7 @@ export function buildInviteEmail(input: InviteEmailInput): { subject: string; te
         <table role="presentation" width="100%" style="max-width:520px;background:#fffdf8;border-radius:16px;padding:32px 28px;border:1px solid #e5e0d6;">
           <tr>
             <td>
-              <p style="margin:0 0 4px;font-family:system-ui,-apple-system,sans-serif;font-size:13px;letter-spacing:0.04em;text-transform:uppercase;color:#2f6b4f;">RecruitAI</p>
+              <p style="margin:0 0 4px;font-family:system-ui,-apple-system,sans-serif;font-size:13px;letter-spacing:0.04em;text-transform:uppercase;color:#2f6b4f;">Siveva</p>
               <h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;font-weight:600;">Invitation à l’entretien</h1>
               <p style="margin:0 0 12px;font-family:system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.5;color:#3a4650;">
                 <strong>${escapeHtml(input.agencyName)}</strong> vous invite pour le poste

@@ -211,7 +211,7 @@ export default function Home() {
                   <p className="mt-3 text-lg leading-relaxed text-foreground/70">{row.problem}</p>
                 </div>
                 <div className="md:border-l md:border-border md:pl-12">
-                  <p className="text-xs uppercase tracking-[0.16em] text-primary">Avec RecruitAI</p>
+                  <p className="text-xs uppercase tracking-[0.16em] text-primary">Avec Siveva</p>
                   <p className="mt-3 text-2xl tracking-tight">{row.answer}</p>
                   <p className="mt-2 leading-relaxed text-muted-foreground">{row.detail}</p>
                 </div>
@@ -260,7 +260,7 @@ export default function Home() {
                 respect et transparence, se souvient de vous.
               </p>
               <p>
-                RecruitAI prend la partie répétitive (les mêmes cinq questions, deux cents fois) pour que vos
+                Siveva prend la partie répétitive (les mêmes cinq questions, deux cents fois) pour que vos
                 recruteurs passent leur temps là où il compte : avec les bonnes personnes.
               </p>
             </div>

@@ -25,7 +25,7 @@ export const env = {
   // --- Voice: Gemini Live (brain + voice of the interviewer) ---
   geminiApiKey: () => read("GEMINI_API_KEY", "google_api_key"),
   geminiModel: () => read("GEMINI_LIVE_MODEL") ?? "gemini-4-live",
-  geminiVoice: () => read("GEMINI_VOICE") ?? "Aoede",
+  geminiVoice: () => read("GEMINI_VOICE") ?? "Kore",
 
   // --- Face: LiveAvatar (photoreal video, lip-synced on the Gemini audio) ---
   liveAvatarApiKey: () => read("LIVEAVATAR_API_KEY", "liveavatar"),
@@ -54,7 +54,7 @@ export const env = {
   supabaseServiceRoleKey: () => read("SUPABASE_SERVICE_ROLE_KEY"),
   /** Keep the mock database in web/.data/store.json between restarts (never on serverless hosts). */
   persistMockDb: () => !process.env.VERCEL && flag("MOCK_DB_PERSIST", true),
-  /** Public app origin for absolute branding URLs (e.g. https://recruitai.boostaiconsulting.com). */
+  /** Public app origin for absolute branding URLs (e.g. https://siveva.com). */
   publicAppUrl: () => read("PUBLIC_APP_URL", "NEXT_PUBLIC_APP_URL"),
 
   // --- Accounts ---
@@ -66,7 +66,7 @@ export const env = {
 
   // --- Email (Resend). Absent key = invitations still create links; email is skipped locally. ---
   resendApiKey: () => read("RESEND_API_KEY"),
-  resendFrom: () => read("RESEND_FROM") ?? "RecruitAI <onboarding@resend.dev>",
+  resendFrom: () => read("RESEND_FROM") ?? "Siveva <onboarding@resend.dev>",
 };
 
 export function requireEnv(value: string | undefined, label: string): string {

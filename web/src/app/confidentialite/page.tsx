@@ -3,7 +3,7 @@ import { SiteHeader } from "@/components/site/site-header";
 
 export const metadata = {
   title: "Données et confidentialité",
-  description: "Ce que RecruitAI conserve, ce qu’il ne conserve pas, et qui y a accès.",
+  description: "Ce que Siveva conserve, ce qu’il ne conserve pas, et qui y a accès.",
 };
 
 const SECTIONS: { title: string; body: string[] }[] = [
@@ -17,7 +17,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "Ce qui n’est pas conservé",
     body: [
-      "L’audio et la vidéo de l’entretien ne sont pas enregistrés par RecruitAI.",
+      "L’audio et la vidéo de l’entretien ne sont pas enregistrés par Siveva.",
       "La caméra du candidat, facultative, ne sert qu’à son propre aperçu : l’image reste sur son appareil, elle n’est ni transmise ni analysée.",
     ],
   },
@@ -54,7 +54,7 @@ export default function PrivacyPage() {
         <p className="eyebrow">Confidentialité</p>
         <h1 className="headline mt-4 text-[clamp(2.5rem,6vw,3.75rem)] text-foreground/90">Vos données, en clair.</h1>
         <p className="mt-4 text-lg text-muted-foreground">
-          Ce que RecruitAI conserve pendant un entretien, ce qu’il ne conserve pas, et qui y a accès.
+          Ce que Siveva conserve pendant un entretien, ce qu’il ne conserve pas, et qui y a accès.
         </p>
         <div className="mt-12 space-y-10">
           {SECTIONS.map((section) => (

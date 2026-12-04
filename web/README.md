@@ -1,4 +1,4 @@
-# RecruitAI · app web (MVP SaaS)
+# Siveva · app web (MVP SaaS)
 
 Le premier entretien d’embauche, en visio, mené par une IA qui se présente comme telle. Le candidat voit un visage photoréaliste et parle avec une voix en temps réel, qui termine toujours ses phrases (le bruit ambiant ne la coupe pas). L’agence lit un compte rendu factuel, sans score ni décision.
 

@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/env", () => ({
   env: {
     resendApiKey: vi.fn(() => undefined),
-    resendFrom: vi.fn(() => "RecruitAI <onboarding@resend.dev>"),
+    resendFrom: vi.fn(() => "Siveva <onboarding@resend.dev>"),
   },
 }));
 

@@ -62,7 +62,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
   }
 
   try {
-    const voice = avatar?.sandbox ? env.liveAvatarSandboxVoice() : interviewer.voice;
+    // Sandbox LiveAvatar face ("Wayne") forces a matching male voice; otherwise prefer
+    // GEMINI_VOICE / agency setting (Kore by default — clearer cadence than Aoede).
+    const voice = avatar?.sandbox ? env.liveAvatarSandboxVoice() : interviewer.voice || env.geminiVoice();
     // A second start means the call was cut: the interviewer resumes from what is already recorded.
     const resumed = session.live_starts > 0 && session.engine === "gemini";
     const live = await createLiveToken({ job: brief, persona, voice, resume: resumed ? session.memory : undefined });

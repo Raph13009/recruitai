@@ -1,6 +1,6 @@
 # Plan de tests entretien (crédits minimaux)
 
-Environnement : `https://recruitai-test.boostaiconsulting.com`
+Environnement : `https://siveva.com`
 
 ## Prérequis config
 

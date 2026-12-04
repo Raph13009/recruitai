@@ -34,3 +34,4 @@ web/.data/
 *.tar.gz.age
 *.agekey
 .secure/
+.vercel
