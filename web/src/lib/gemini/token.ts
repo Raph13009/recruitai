@@ -1,4 +1,6 @@
-import { ActivityHandling, GoogleGenAI, Modality, StartSensitivity, type LiveConnectConfig } from "@google/genai";
+import {
+  ActivityHandling, GoogleGenAI, Modality, StartSensitivity, ThinkingLevel, type LiveConnectConfig,
+} from "@google/genai";
 import { env, requireEnv } from "@/lib/env";
 import type { CandidateMemory } from "@/lib/interview/memory";
 import { buildResumeNote, buildSystemInstruction } from "@/lib/interview/prompt";
@@ -40,6 +42,8 @@ export async function createLiveToken(input: {
 
   const config: LiveConnectConfig = {
     responseModalities: [Modality.AUDIO],
+    // Gemini 4 Live: keep reasoning minimal so replies stay snappy.
+    thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
     systemInstruction:
       buildSystemInstruction(input.job, input.persona, voice) + (input.resume ? buildResumeNote(input.resume) : ""),
     // Gemini 4 Live defaults prebuilt voices to en-US unless language_code is set.

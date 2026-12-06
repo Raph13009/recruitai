@@ -1,5 +1,6 @@
 import "server-only";
 import { Resend } from "resend";
+import { resendFromAddress } from "@/lib/email/from";
 import { env } from "@/lib/env";
 
 export interface TeamInviteEmailInput {
@@ -98,7 +99,7 @@ export async function sendTeamInviteEmail(input: TeamInviteEmailInput): Promise<
   try {
     const resend = new Resend(key);
     const { data, error } = await resend.emails.send({
-      from: env.resendFrom(),
+      from: resendFromAddress(input.agencyName),
       to: input.to,
       subject: content.subject,
       text: content.text,

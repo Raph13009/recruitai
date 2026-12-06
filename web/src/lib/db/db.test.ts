@@ -16,7 +16,8 @@ function session(patch: Partial<InterviewSession> = {}): InterviewSession {
   return {
     id: "s1", agency_id: "a1", job_id: "j1", interview_config_id: "c1", token: "tok-1",
     candidate_label: "Candidat test", candidate_email: null, invited_at: null, is_synthetic: true,
-    status: "created", mode: null, engine: null, end_reason: null, live_starts: 0, memory: emptyMemory(),
+    status: "created", mode: null, engine: null, end_reason: null, live_starts: 0,
+    max_attempts: 1, attempts_used: 0, memory: emptyMemory(),
     recruiter_status: "to_review", recruiter_rating: null, is_favorite: false, next_action: null,
     created_at: T0, started_at: null, completed_at: null,
     ...patch,
@@ -33,7 +34,8 @@ function job(): Job {
 
 const turns = (n: number): TranscriptTurn[] =>
   Array.from({ length: n }, (_, i) => ({
-    id: `t${i}`, session_id: "s1", agency_id: "a1", seq: i + 1, role: i % 2 ? "candidate" : "agent",
+    id: `t${i}`, session_id: "s1", agency_id: "a1", attempt_number: 1, seq: i + 1,
+    role: i % 2 ? "candidate" : "agent",
     // Random text, so compression cannot shrink it to nothing.
     text: `Tour ${i} : ${randomBytes(60).toString("base64")}`, created_at: T0,
   }));
@@ -99,6 +101,8 @@ describe("shared store helpers", () => {
       engine: undefined,
       end_reason: undefined,
       live_starts: undefined,
+      max_attempts: undefined,
+      attempts_used: undefined,
     } as unknown as InterviewSession;
     expect(normalizeSession(old)).toMatchObject({
       candidate_email: null,
@@ -106,6 +110,8 @@ describe("shared store helpers", () => {
       engine: null,
       end_reason: null,
       live_starts: 0,
+      max_attempts: 1,
+      attempts_used: 0,
       recruiter_status: "to_review",
       recruiter_rating: null,
       is_favorite: false,

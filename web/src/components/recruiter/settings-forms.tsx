@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { CheckIcon, Loader2Icon, RefreshCwIcon, ScanFaceIcon } from "lucide-react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { CheckIcon, Loader2Icon, RefreshCwIcon, ScanFaceIcon, Volume2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { EMPTY_FORM, type FormState } from "@/app/actions/form-state";
 import { saveAgency, saveBranding, saveInterviewer } from "@/app/actions/settings";
@@ -149,10 +149,12 @@ export function InterviewerForm({
   const errors = state.fieldErrors ?? {};
 
   const [video, setVideo] = useState(settings.video_enabled);
+  const [personaName, setPersonaName] = useState(settings.persona_name);
+  const [voice, setVoice] = useState(settings.voice);
   const [avatar, setAvatar] = useState<Pick<AvatarOption, "id" | "name" | "preview_url"> | null>(
     settings.avatar_id ? { id: settings.avatar_id, name: settings.avatar_name ?? "", preview_url: settings.avatar_preview_url } : null,
   );
-  const knownVoice = VOICES.some((v) => v.id === settings.voice);
+  const knownVoice = VOICES.some((v) => v.id === voice);
 
   return (
     <form action={action}>
@@ -160,24 +162,35 @@ export function InterviewerForm({
         <div className="grid gap-5 md:grid-cols-2">
           <Field data-invalid={Boolean(errors.persona_name)}>
             <FieldLabel htmlFor="persona_name">Prénom de l’intervieweur</FieldLabel>
-            <Input id="persona_name" name="persona_name" defaultValue={settings.persona_name} maxLength={30} aria-invalid={Boolean(errors.persona_name)} required />
+            <Input
+              id="persona_name"
+              name="persona_name"
+              value={personaName}
+              onChange={(e) => setPersonaName(e.target.value)}
+              maxLength={30}
+              aria-invalid={Boolean(errors.persona_name)}
+              required
+            />
             {errors.persona_name ? <FieldError>{errors.persona_name}</FieldError> : <FieldDescription>Il se présente toujours comme une IA.</FieldDescription>}
           </Field>
           <Field data-invalid={Boolean(errors.voice)}>
             <FieldLabel htmlFor="voice">Voix</FieldLabel>
-            <NativeSelect id="voice" name="voice" defaultValue={settings.voice} className="w-full">
-              {!knownVoice && <NativeSelectOption value={settings.voice}>{settings.voice}</NativeSelectOption>}
-              <NativeSelectOptGroup label="Voix féminines">
-                {VOICES.filter((v) => v.gender === "f").map((v) => (
-                  <NativeSelectOption key={v.id} value={v.id}>{`${v.id} · ${v.tone}`}</NativeSelectOption>
-                ))}
-              </NativeSelectOptGroup>
-              <NativeSelectOptGroup label="Voix masculines">
-                {VOICES.filter((v) => v.gender === "m").map((v) => (
-                  <NativeSelectOption key={v.id} value={v.id}>{`${v.id} · ${v.tone}`}</NativeSelectOption>
-                ))}
-              </NativeSelectOptGroup>
-            </NativeSelect>
+            <div className="flex gap-2">
+              <NativeSelect id="voice" name="voice" value={voice} onChange={(e) => setVoice(e.target.value)} className="w-full min-w-0 flex-1">
+                {!knownVoice && <NativeSelectOption value={voice}>{voice}</NativeSelectOption>}
+                <NativeSelectOptGroup label="Voix féminines">
+                  {VOICES.filter((v) => v.gender === "f").map((v) => (
+                    <NativeSelectOption key={v.id} value={v.id}>{`${v.id} · ${v.tone}`}</NativeSelectOption>
+                  ))}
+                </NativeSelectOptGroup>
+                <NativeSelectOptGroup label="Voix masculines">
+                  {VOICES.filter((v) => v.gender === "m").map((v) => (
+                    <NativeSelectOption key={v.id} value={v.id}>{`${v.id} · ${v.tone}`}</NativeSelectOption>
+                  ))}
+                </NativeSelectOptGroup>
+              </NativeSelect>
+              <VoicePreviewButton voice={voice} personaName={personaName} />
+            </div>
             {errors.voice ? <FieldError>{errors.voice}</FieldError> : <FieldDescription>Voix en temps réel, en français. Choisissez-la en accord avec le visage.</FieldDescription>}
           </Field>
         </div>
@@ -212,6 +225,69 @@ export function InterviewerForm({
         </div>
       </FieldGroup>
     </form>
+  );
+}
+
+const voicePreviewCache = new Map<string, { mimeType: string; audioBase64: string }>();
+
+function voicePreviewKey(voice: string, personaName: string) {
+  return `v4|${voice}|${personaName.trim() || "Camille"}`;
+}
+
+async function fetchVoicePreview(voice: string, personaName: string) {
+  const name = personaName.trim() || "Camille";
+  const key = voicePreviewKey(voice, name);
+  const cached = voicePreviewCache.get(key);
+  if (cached) return cached;
+  const res = await fetch("/api/recruiter/voice-preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ voice, persona_name: name }),
+  });
+  const data = (await res.json()) as { audioBase64?: string; mimeType?: string; error?: string };
+  if (!res.ok || !data.audioBase64) throw new Error(data.error || "Aperçu indisponible.");
+  const sample = { mimeType: data.mimeType || "audio/wav", audioBase64: data.audioBase64 };
+  voicePreviewCache.set(key, sample);
+  return sample;
+}
+
+function playCachedSample(sample: { mimeType: string; audioBase64: string }, audioRef: { current: HTMLAudioElement | null }, urlRef: { current: string | null }) {
+  audioRef.current?.pause();
+  if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+  const bytes = Uint8Array.from(atob(sample.audioBase64), (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: sample.mimeType }));
+  urlRef.current = url;
+  const audio = new Audio(url);
+  audioRef.current = audio;
+  return audio.play();
+}
+
+function VoicePreviewButton({ voice, personaName }: { voice: string; personaName: string }) {
+  const [loading, setLoading] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const urlRef = useRef<string | null>(null);
+
+  async function playPreview() {
+    if (loading || !voice) return;
+    // Read the live input value so a typed (unsaved) first name is used, not a stale prop.
+    const typedName =
+      (document.getElementById("persona_name") as HTMLInputElement | null)?.value?.trim() || personaName;
+    setLoading(true);
+    try {
+      const sample = await fetchVoicePreview(voice, typedName);
+      await playCachedSample(sample, audioRef, urlRef);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Impossible de jouer la voix.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={playPreview} disabled={loading || !voice}>
+      {loading ? <Loader2Icon className="animate-spin" /> : <Volume2Icon />}
+      Tester
+    </Button>
   );
 }
 

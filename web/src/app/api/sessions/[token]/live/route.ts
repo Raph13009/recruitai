@@ -25,11 +25,13 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
   const found = await getSessionContext(token);
   if (!found) return fail("Lien d'entretien invalide.", 404);
   const { session, brief, agency } = found;
-  if (session.status === "completed") {
+  const maxAttempts = session.max_attempts ?? 1;
+  const attemptsUsed = session.attempts_used ?? 0;
+  if (session.status === "completed" && attemptsUsed >= maxAttempts) {
     return fail(
-      session.end_reason === "left"
-        ? "Cet entretien a été interrompu et ne peut plus être repris. Demandez une nouvelle invitation à l'agence."
-        : "Cet entretien est déjà terminé. Chaque invitation ne permet qu'une seule tentative.",
+      maxAttempts <= 1
+        ? "Cet entretien est déjà terminé. Demandez une nouvelle invitation à l'agence."
+        : "Toutes les tentatives de ce lien ont été utilisées. Demandez une nouvelle invitation à l'agence.",
       409,
     );
   }
@@ -65,8 +67,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
     // Sandbox LiveAvatar face ("Wayne") forces a matching male voice; otherwise prefer
     // GEMINI_VOICE / agency setting (Kore by default — clearer cadence than Aoede).
     const voice = avatar?.sandbox ? env.liveAvatarSandboxVoice() : interviewer.voice || env.geminiVoice();
-    // A second start means the call was cut: the interviewer resumes from what is already recorded.
-    const resumed = session.live_starts > 0 && session.engine === "gemini";
+    // Reconnect only while the same attempt is still in progress. A new try after "completed" starts clean.
+    const freshAttempt = session.status === "completed";
+    const resumed = !freshAttempt && session.live_starts > 0 && session.engine === "gemini";
     const live = await createLiveToken({ job: brief, persona, voice, resume: resumed ? session.memory : undefined });
     await markStarted(token, avatar ? "avatar" : "audio", "gemini");
     return Response.json({

@@ -1,5 +1,6 @@
 import "server-only";
 import { Resend } from "resend";
+import { resendFromAddress } from "@/lib/email/from";
 import { env } from "@/lib/env";
 
 export interface InviteEmailInput {
@@ -7,14 +8,31 @@ export interface InviteEmailInput {
   agencyName: string;
   jobTitle: string;
   interviewUrl: string;
+  /** How many times the candidate may take the interview (1–5). */
+  maxAttempts?: number;
 }
 
 export type InviteEmailResult =
   | { sent: true; id: string }
   | { sent: false; reason: "missing_key" | "send_failed"; detail?: string };
 
-/** Plain-text + HTML invitation: unique link, one attempt only. */
+function attemptsLine(maxAttempts: number): string {
+  if (maxAttempts <= 1) {
+    return "Vous n’avez qu’une seule tentative : une fois l’entretien terminé, ce lien ne pourra plus être réutilisé.";
+  }
+  return `Vous disposez de ${maxAttempts} tentatives sur ce lien. Une fois ce nombre atteint, le lien ne pourra plus être réutilisé.`;
+}
+
+function attemptsHtml(maxAttempts: number): string {
+  if (maxAttempts <= 1) {
+    return `Vous n’avez <strong>qu’une seule tentative</strong> : une fois terminé, ce lien ne pourra plus être réutilisé.`;
+  }
+  return `Vous disposez de <strong>${maxAttempts} tentatives</strong> sur ce lien. Une fois ce nombre atteint, le lien ne pourra plus être réutilisé.`;
+}
+
+/** Plain-text + HTML invitation with the candidate's personal link. */
 export function buildInviteEmail(input: InviteEmailInput): { subject: string; text: string; html: string } {
+  const maxAttempts = Math.min(5, Math.max(1, input.maxAttempts ?? 1));
   const subject = `Invitation à l’entretien : ${input.jobTitle}`;
   const text = [
     `Bonjour,`,
@@ -22,7 +40,7 @@ export function buildInviteEmail(input: InviteEmailInput): { subject: string; te
     `${input.agencyName} vous invite à passer un entretien pour le poste « ${input.jobTitle} ».`,
     ``,
     `L’entretien se fait en ligne avec une intervieweuse IA et dure environ cinq minutes.`,
-    `Vous n’avez qu’une seule tentative : une fois l’entretien terminé, ce lien ne pourra plus être réutilisé.`,
+    attemptsLine(maxAttempts),
     ``,
     `Ouvrez votre lien personnel :`,
     input.interviewUrl,
@@ -49,8 +67,7 @@ export function buildInviteEmail(input: InviteEmailInput): { subject: string; te
                 <strong>« ${escapeHtml(input.jobTitle)} »</strong>.
               </p>
               <p style="margin:0 0 12px;font-family:system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.5;color:#3a4650;">
-                L’entretien dure environ cinq minutes, en ligne. Vous n’avez
-                <strong>qu’une seule tentative</strong> : une fois terminé, ce lien ne pourra plus être réutilisé.
+                L’entretien dure environ cinq minutes, en ligne. ${attemptsHtml(maxAttempts)}
               </p>
               <p style="margin:24px 0;">
                 <a href="${escapeAttr(input.interviewUrl)}"
@@ -100,7 +117,7 @@ export async function sendInviteEmail(input: InviteEmailInput): Promise<InviteEm
   try {
     const resend = new Resend(key);
     const { data, error } = await resend.emails.send({
-      from: env.resendFrom(),
+      from: resendFromAddress(input.agencyName),
       to: input.to,
       subject: content.subject,
       text: content.text,

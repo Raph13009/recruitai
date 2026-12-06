@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckIcon } from "lucide-react";
 import { AgencyBrandHeader } from "@/components/interview/agency-brand-header";
+import { InterviewBrief } from "@/components/interview/brief";
 import { CallRoom, type CallPhase, type Caption } from "@/components/interview/call-room";
 import { useCamera, useMicCheck } from "@/components/interview/devices";
 import { Lobby } from "@/components/interview/lobby";
 import { AgencyBanner } from "@/components/recruiter/agency-banner";
+import { Button } from "@/components/ui/button";
 import { accentVars } from "@/lib/branding";
 import { postJson, type EngineHandlers, type InterviewEngine } from "@/lib/client/engine";
 import { startInterview } from "@/lib/client/start-interview";
@@ -14,7 +16,7 @@ import type { CandidateSessionPayload, EndReason } from "@/lib/db/types";
 import { EMPTY_PROGRESS, type InterviewProgress } from "@/lib/interview/progress";
 import { ofName } from "@/lib/interview/prompt";
 
-type Step = "lobby" | "call" | "done";
+type Step = "brief" | "lobby" | "call" | "done";
 
 /** How long a finished sentence stays on screen as a caption. */
 const CAPTION_LINGER_MS = 7000;
@@ -22,9 +24,12 @@ const CAPTION_LINGER_MS = 7000;
 /** The candidate's whole journey on an interview link: waiting room, video call, goodbye. */
 export function InterviewFlow({ payload }: { payload: CandidateSessionPayload }) {
   const { token, experience, branding } = payload;
-  const alreadyDone = payload.status === "completed";
+  const maxAttempts = payload.max_attempts ?? 1;
+  const [attemptsUsed, setAttemptsUsed] = useState(payload.attempts_used ?? 0);
+  const openedExhausted =
+    payload.status === "completed" && (payload.attempts_used ?? 0) >= maxAttempts;
 
-  const [step, setStep] = useState<Step>(alreadyDone ? "done" : "lobby");
+  const [step, setStep] = useState<Step>(openedExhausted ? "done" : "brief");
   const [phase, setPhase] = useState<CallPhase>("connecting");
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -34,8 +39,6 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   const [agentSpeaking, setAgentSpeaking] = useState(false);
   const [candidateSpeaking, setCandidateSpeaking] = useState(false);
   const [micMuted, setMicMuted] = useState(false);
-  /** The candidate chose to answer in writing, without a mic (Camille still speaks aloud). */
-  const [typedReplies, setTypedReplies] = useState(false);
   const [caption, setCaption] = useState<Caption | null>(null);
   const [progress, setProgress] = useState<InterviewProgress>(EMPTY_PROGRESS);
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -46,7 +49,6 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   const endingRef = useRef(false);
   const everLiveRef = useRef(false);
   const micMutedRef = useRef(false);
-  const typedRepliesRef = useRef(false);
   const captionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const mic = useMicCheck();
@@ -72,11 +74,31 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
       await engine?.settle().catch(() => undefined);
       await postJson(`/api/sessions/${token}/complete`, { reason, mode }).catch(() => undefined);
       stopCamera();
+      setAttemptsUsed((n) => Math.min(maxAttempts, n + 1));
       setEndReason(reason);
       setStep("done");
     },
-    [token, stopCamera],
+    [token, stopCamera, maxAttempts],
   );
+
+  const retry = useCallback(() => {
+    endingRef.current = false;
+    everLiveRef.current = false;
+    setEndReason(null);
+    setPhase("connecting");
+    setJoinError(null);
+    setCallError(null);
+    setNotice(null);
+    setVideoActive(false);
+    setAgentSpeaking(false);
+    setCandidateSpeaking(false);
+    setMicMuted(false);
+    micMutedRef.current = false;
+    setCaption(null);
+    setProgress(EMPTY_PROGRESS);
+    setStartedAt(null);
+    setStep("brief");
+  }, []);
 
   /** Must run straight from a click: browsers only let audio and video start on a user gesture. */
   const join = useCallback(
@@ -125,7 +147,7 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
         token,
         wantVideo: experience.video,
         video: videoRef.current,
-        micEnabled: !typedRepliesRef.current,
+        micEnabled: true,
         micStream,
         handlers,
       })
@@ -149,38 +171,28 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   );
 
   /**
-   * From the waiting room. Voice join requests the mic inside this click when needed so iOS
+   * From the waiting room. Mic permission is requested inside this click when needed so iOS
    * keeps the user gesture for getUserMedia + audio unlock.
    */
-  const joinFromLobby = useCallback(
-    (typed: boolean) => {
-      typedRepliesRef.current = typed;
-      setTypedReplies(typed);
-      micMutedRef.current = typed;
-      setMicMuted(typed);
-      if (typed) {
-        takeMicStream()?.getTracks().forEach((t) => t.stop());
-        join(null);
+  const joinFromLobby = useCallback(() => {
+    micMutedRef.current = false;
+    setMicMuted(false);
+    // Mic already open: stay synchronous so AudioContext/TTS unlock stay in the gesture.
+    if (mic.state === "ready") {
+      join(takeMicStream());
+      return;
+    }
+    setJoining(true);
+    setJoinError(null);
+    void enableMic().then((ok) => {
+      if (!ok) {
+        setJoining(false);
+        setJoinError("Autorisez le micro dans la barre d’adresse du navigateur, puis réessayez.");
         return;
       }
-      // Mic already open: stay synchronous so AudioContext/TTS unlock stay in the gesture.
-      if (mic.state === "ready") {
-        join(takeMicStream());
-        return;
-      }
-      setJoining(true);
-      setJoinError(null);
-      void enableMic().then((ok) => {
-        if (!ok) {
-          setJoining(false);
-          setJoinError("Autorisez le micro, ou continuez avec « Sans micro ».");
-          return;
-        }
-        join(takeMicStream());
-      });
-    },
-    [join, takeMicStream, enableMic, mic.state],
-  );
+      join(takeMicStream());
+    });
+  }, [join, takeMicStream, enableMic, mic.state]);
 
   const toggleMic = useCallback(() => {
     const next = !micMutedRef.current;
@@ -225,19 +237,27 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
 
   return (
     <div style={accent}>
-      {step !== "call" && (
+      {step !== "call" && step !== "brief" && (
         <header className="flex items-center px-4 py-4 sm:px-6">
-          {/* Clickable only when finished — leaving mid-interview would end the session by mistake. */}
+          {/* Clickable only when finished: leaving mid-interview would end the session by mistake. */}
           <AgencyBrandHeader name={payload.agency} logoUrl={branding.logo_url} href={finished ? "/" : null} />
         </header>
       )}
+
+      {step === "brief" && <InterviewBrief payload={payload} onContinue={() => setStep("lobby")} />}
 
       {step === "lobby" && (
         <Lobby payload={payload} mic={mic} camera={camera} joining={joining} error={joinError} onJoin={joinFromLobby} />
       )}
 
       {finished && (
-        <Goodbye agency={payload.agency} bannerUrl={branding.banner_url} reason={alreadyDone ? "already" : (endReason ?? "completed")} />
+        <Goodbye
+          agency={payload.agency}
+          bannerUrl={branding.banner_url}
+          reason={openedExhausted && !endReason ? "already" : (endReason ?? "completed")}
+          attemptsLeft={Math.max(0, maxAttempts - attemptsUsed)}
+          onRetry={retry}
+        />
       )}
 
       {!finished && (
@@ -260,7 +280,7 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
           error={callError}
           startedAt={startedAt}
           micMuted={micMuted}
-          typedReplies={typedReplies}
+          typedReplies={false}
           cameraStream={camera.stream}
           onToggleMic={toggleMic}
           onToggleCamera={camera.toggle}
@@ -275,7 +295,19 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   );
 }
 
-function Goodbye({ agency, bannerUrl, reason }: { agency: string; bannerUrl: string | null; reason: EndReason | "already" }) {
+function Goodbye({
+  agency,
+  bannerUrl,
+  reason,
+  attemptsLeft,
+  onRetry,
+}: {
+  agency: string;
+  bannerUrl: string | null;
+  reason: EndReason | "already";
+  attemptsLeft: number;
+  onRetry: () => void;
+}) {
   const title =
     reason === "already"
       ? "Cet entretien est déjà terminé."
@@ -292,7 +324,20 @@ function Goodbye({ agency, bannerUrl, reason }: { agency: string; bannerUrl: str
       <p className="mx-auto mt-4 max-w-md text-muted-foreground">
         Une personne {ofName(agency).replace("'", "’")} lit le compte rendu et revient vers vous.
       </p>
-      <p className="mt-6 text-sm text-muted-foreground">Vous pouvez fermer cette page, ou cliquer sur le logo pour revenir à l’accueil.</p>
+      {attemptsLeft > 0 && reason !== "already" ? (
+        <div className="mt-8 flex flex-col items-center gap-3">
+          <p className="text-sm text-muted-foreground">
+            Il vous reste {attemptsLeft} tentative{attemptsLeft > 1 ? "s" : ""}.
+          </p>
+          <Button type="button" onClick={onRetry}>
+            Refaire un entretien
+          </Button>
+        </div>
+      ) : (
+        <p className="mt-6 text-sm text-muted-foreground">
+          Vous pouvez fermer cette page, ou cliquer sur le logo pour revenir à l’accueil.
+        </p>
+      )}
     </section>
   );
 }

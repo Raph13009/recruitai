@@ -77,6 +77,8 @@ create table if not exists public.interview_configs (
 );
 create index if not exists interview_configs_job_idx on public.interview_configs (job_id);
 
+-- Note: reports/transcripts also carry attempt_number (see migrations) for multi-try links.
+
 create table if not exists public.sessions (
   id                  uuid primary key default gen_random_uuid(),
   agency_id           uuid not null references public.agencies (id) on delete cascade,
@@ -92,6 +94,8 @@ create table if not exists public.sessions (
   engine              text check (engine in ('gemini', 'demo')),
   end_reason          text check (end_reason in ('completed', 'left')),
   live_starts         integer not null default 0 check (live_starts between 0 and 20),
+  max_attempts        integer not null default 1 check (max_attempts between 1 and 5),
+  attempts_used       integer not null default 0 check (attempts_used between 0 and 5),
   memory              jsonb not null default '{}'::jsonb,
   recruiter_status    text not null default 'to_review'
     check (recruiter_status in ('to_review', 'to_recontact', 'to_deepen', 'waiting', 'not_selected')),

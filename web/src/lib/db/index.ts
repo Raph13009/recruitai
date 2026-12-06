@@ -63,6 +63,7 @@ export const updateSessionReview: StoreApi["updateSessionReview"] = (...a) => st
 export const deleteSession: StoreApi["deleteSession"] = (...a) => store().deleteSession(...a);
 export const getTranscript: StoreApi["getTranscript"] = (...a) => store().getTranscript(...a);
 export const getReport: StoreApi["getReport"] = (...a) => store().getReport(...a);
+export const listReports: StoreApi["listReports"] = (...a) => store().listReports(...a);
 
 export async function getDashboard(agencyId: string) {
   await ensureStarterJobs(agencyId);

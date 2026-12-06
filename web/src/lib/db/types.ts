@@ -115,6 +115,10 @@ export interface InterviewSession {
   end_reason: EndReason | null;
   /** How many times the candidate started (or restarted) the live call. Caps credit usage. */
   live_starts: number;
+  /** How many full interview tries this link allows (1–5). */
+  max_attempts: number;
+  /** How many tries have been consumed (incremented when an interview ends). */
+  attempts_used: number;
   memory: CandidateMemory; // jsonb
   /** Manual recruiter workflow status — never set by the AI. */
   recruiter_status: RecruiterSessionStatus;
@@ -134,6 +138,8 @@ export interface TranscriptTurn {
   id: Uuid;
   session_id: Uuid;
   agency_id: Uuid;
+  /** Which try on this invitation link (1–5). */
+  attempt_number: number;
   seq: number;
   role: TranscriptRole;
   text: string; // text only, never audio
@@ -144,6 +150,8 @@ export interface Report {
   id: Uuid;
   session_id: Uuid;
   agency_id: Uuid;
+  /** Which try on this invitation link (1–5). */
+  attempt_number: number;
   content: InterviewReport; // jsonb
   created_at: Timestamp;
 }
@@ -152,6 +160,10 @@ export interface Report {
 export interface CandidateSessionPayload {
   token: string;
   status: SessionStatus;
+  /** How many tries this link allows (1–5). */
+  max_attempts: number;
+  /** How many tries have already been completed. */
+  attempts_used: number;
   agency: string;
   job: {
     title: string;

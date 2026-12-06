@@ -466,7 +466,7 @@ export async function publicDemoJob(): Promise<Job | null> {
 
 async function insertSession(
   job: Job,
-  input: { label?: string; email?: string | null; invited?: boolean } = {},
+  input: { label?: string; email?: string | null; invited?: boolean; maxAttempts?: number } = {},
 ): Promise<InterviewSession | null> {
   const config = check(
     await sb().from("interview_configs").select("id").eq("job_id", job.id).limit(1).maybeSingle(),
@@ -474,12 +474,14 @@ async function insertSession(
   if (!config) return null;
   const email = input.email?.trim().toLowerCase() || null;
   const label = input.label?.trim() || email || "Candidat anonyme";
+  const maxAttempts = Math.min(5, Math.max(1, input.maxAttempts ?? 1));
   const t = now();
   const session: InterviewSession = {
     id: randomUUID(), agency_id: job.agency_id, job_id: job.id, interview_config_id: config.id,
     token: newToken(), candidate_label: label, candidate_email: email,
     invited_at: input.invited ? t : null, is_synthetic: false,
-    status: "created", mode: null, engine: null, end_reason: null, live_starts: 0, memory: emptyMemory(),
+    status: "created", mode: null, engine: null, end_reason: null, live_starts: 0,
+    max_attempts: maxAttempts, attempts_used: 0, memory: emptyMemory(),
     recruiter_status: "to_review", recruiter_rating: null, is_favorite: false, next_action: null,
     created_at: t, started_at: null, completed_at: null,
   };
@@ -488,7 +490,7 @@ async function insertSession(
 
 export async function createSession(
   agencyId: string,
-  input: { jobId: string; candidateEmail?: string; candidateLabel?: string },
+  input: { jobId: string; candidateEmail?: string; candidateLabel?: string; maxAttempts?: number },
 ): Promise<InterviewSession | null> {
   const job = await getJob(agencyId, input.jobId);
   if (!job || job.status !== "open") return null;
@@ -496,6 +498,7 @@ export async function createSession(
     label: input.candidateLabel,
     email: input.candidateEmail,
     invited: Boolean(input.candidateEmail),
+    maxAttempts: input.maxAttempts,
   });
 }
 
@@ -549,14 +552,32 @@ export async function deleteSession(agencyId: string, id: string): Promise<boole
   return rows.length > 0;
 }
 
-export async function getTranscript(sessionId: string): Promise<TranscriptTurn[]> {
-  return check(
-    await sb().from("transcripts").select("*").eq("session_id", sessionId).order("seq", { ascending: true }),
-  ) as TranscriptTurn[];
+export async function getTranscript(sessionId: string, attemptNumber?: number): Promise<TranscriptTurn[]> {
+  let q = sb().from("transcripts").select("*").eq("session_id", sessionId);
+  if (attemptNumber != null) {
+    q = q.eq("attempt_number", attemptNumber).order("seq", { ascending: true });
+  } else {
+    q = q.order("attempt_number", { ascending: true }).order("seq", { ascending: true });
+  }
+  return check(await q) as TranscriptTurn[];
 }
 
-export async function getReport(sessionId: string): Promise<Report | null> {
-  return check(await sb().from("reports").select("*").eq("session_id", sessionId).maybeSingle()) as Report | null;
+export async function listReports(sessionId: string): Promise<Report[]> {
+  const rows = check(
+    await sb().from("reports").select("*").eq("session_id", sessionId).order("attempt_number", { ascending: true }),
+  ) as Report[];
+  return rows.map((r) => ({ ...r, attempt_number: r.attempt_number ?? 1 }));
+}
+
+export async function getReport(sessionId: string, attemptNumber?: number): Promise<Report | null> {
+  if (attemptNumber != null) {
+    const row = check(
+      await sb().from("reports").select("*").eq("session_id", sessionId).eq("attempt_number", attemptNumber).maybeSingle(),
+    ) as Report | null;
+    return row ? { ...row, attempt_number: row.attempt_number ?? attemptNumber } : null;
+  }
+  const rows = await listReports(sessionId);
+  return rows.at(-1) ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -587,9 +608,18 @@ async function patchSession(id: string, patch: Partial<InterviewSession>): Promi
 /** Marks the call as started and counts the start. Returns the number of starts so far. */
 export async function markStarted(token: string, mode: InterviewMode, engine: InterviewEngineKind): Promise<number> {
   const session = await getSessionByToken(token);
-  if (!session || session.status === "completed") return session?.live_starts ?? 0;
+  if (!session) return 0;
+  if (session.status === "completed") {
+    if (session.attempts_used >= session.max_attempts) return session.live_starts;
+  }
+  const freshAttempt = session.status === "completed";
   const updated = await patchSession(session.id, {
-    status: "in_progress", mode, engine, started_at: session.started_at ?? now(), live_starts: session.live_starts + 1,
+    status: "in_progress",
+    mode,
+    engine,
+    started_at: freshAttempt ? now() : (session.started_at ?? now()),
+    live_starts: freshAttempt ? 1 : session.live_starts + 1,
+    ...(freshAttempt ? { end_reason: null, completed_at: null, memory: emptyMemory() } : {}),
   });
   return updated.live_starts;
 }
@@ -606,14 +636,25 @@ export async function recordFact(token: string, input: FactInput): Promise<Candi
 export async function appendTranscript(token: string, turns: { role: TranscriptRole; text: string }[]): Promise<number> {
   const session = await getSessionByToken(token);
   if (!session) return 0;
-  // (session_id, seq) is unique: if another request took the same numbers, count again and retry.
+  const attemptNumber = Math.min(session.max_attempts, Math.max(1, session.attempts_used + 1));
+  // (session_id, attempt_number, seq) is unique: if another request took the same numbers, count again and retry.
   for (let attempt = 0; ; attempt++) {
-    const { count, error } = await sb().from("transcripts").select("id", { count: "exact", head: true }).eq("session_id", session.id);
+    const { count, error } = await sb()
+      .from("transcripts")
+      .select("id", { count: "exact", head: true })
+      .eq("session_id", session.id)
+      .eq("attempt_number", attemptNumber);
     if (error) throw new Error(error.message);
     let seq = count ?? 0;
     const rows: TranscriptTurn[] = turns.map((turn) => ({
-      id: randomUUID(), session_id: session.id, agency_id: session.agency_id, seq: ++seq,
-      role: turn.role, text: turn.text, created_at: now(),
+      id: randomUUID(),
+      session_id: session.id,
+      agency_id: session.agency_id,
+      attempt_number: attemptNumber,
+      seq: ++seq,
+      role: turn.role,
+      text: turn.text,
+      created_at: now(),
     }));
     if (!rows.length) return seq;
     const inserted = await sb().from("transcripts").insert(rows);
@@ -622,23 +663,45 @@ export async function appendTranscript(token: string, turns: { role: TranscriptR
   }
 }
 
-/** Closes the interview and builds the factual report. Idempotent: a second call returns the same report. */
+/** Closes the current attempt and builds its factual report. Idempotent per attempt. */
 export async function completeSession(token: string, reason: EndReason, usedMode?: InterviewMode): Promise<Report | null> {
   const session = await getSessionByToken(token);
   if (!session) return null;
-  const existing = await getReport(session.id);
-  if (existing) return existing;
+  const attemptNumber = Math.min(session.max_attempts, Math.max(1, session.attempts_used + 1));
+  const existing = await getReport(session.id, attemptNumber);
+  if (existing) {
+    if (session.attempts_used < attemptNumber) {
+      await patchSession(session.id, {
+        status: "completed",
+        completed_at: session.completed_at ?? now(),
+        end_reason: session.end_reason ?? reason,
+        attempts_used: attemptNumber,
+      });
+    }
+    return existing;
+  }
   const job = await getJob(session.agency_id, session.job_id);
   if (!job) return null;
 
   const closed = await patchSession(session.id, {
-    status: "completed", completed_at: now(), end_reason: reason,
+    status: "completed",
+    completed_at: now(),
+    end_reason: reason,
+    attempts_used: attemptNumber,
     // The browser reports what actually ran (the video may have fallen back to audio).
     ...(usedMode && session.mode ? { mode: usedMode } : {}),
   });
-  const { count } = await sb().from("transcripts").select("id", { count: "exact", head: true }).eq("session_id", session.id);
+  const { count } = await sb()
+    .from("transcripts")
+    .select("id", { count: "exact", head: true })
+    .eq("session_id", session.id)
+    .eq("attempt_number", attemptNumber);
   const report: Report = {
-    id: randomUUID(), session_id: closed.id, agency_id: closed.agency_id, created_at: now(),
+    id: randomUUID(),
+    session_id: closed.id,
+    agency_id: closed.agency_id,
+    attempt_number: attemptNumber,
+    created_at: now(),
     content: buildReport({
       sessionId: closed.id, candidateLabel: closed.candidate_label, isSynthetic: closed.is_synthetic,
       mode: closed.mode, engine: closed.engine, endReason: reason, durationSeconds: durationSeconds(closed),
@@ -648,9 +711,9 @@ export async function completeSession(token: string, reason: EndReason, usedMode
   const { data, error } = await sb().from("reports").insert(report).select("*").single();
   if (error) {
     // Two tabs closing at once: the other one won, return its report.
-    const again = await getReport(session.id);
+    const again = await getReport(session.id, attemptNumber);
     if (again) return again;
     throw new Error(error.message);
   }
-  return data as Report;
+  return { ...(data as Report), attempt_number: (data as Report).attempt_number ?? attemptNumber };
 }

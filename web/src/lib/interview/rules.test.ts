@@ -43,19 +43,19 @@ describe("JSON export", () => {
     id: "s1", agency_id: "a1", job_id: "j1", interview_config_id: "c1", token: "secret-link",
     candidate_label: "Karim – à rappeler lundi", candidate_email: null, invited_at: null, is_synthetic: false,
     status: "completed", mode: "audio",
-    engine: "gemini", end_reason: "completed", live_starts: 1, memory: emptyMemory(),
+    engine: "gemini", end_reason: "completed", live_starts: 1, max_attempts: 1, attempts_used: 1, memory: emptyMemory(),
     recruiter_status: "to_review", recruiter_rating: null, is_favorite: false, next_action: null,
     created_at: T0, started_at: T0, completed_at: T0,
   };
   const report: Report = {
-    id: "r1", session_id: "s1", agency_id: "a1", created_at: T0,
+    id: "r1", session_id: "s1", agency_id: "a1", attempt_number: 1, created_at: T0,
     content: buildReport({
       sessionId: "s1", candidateLabel: session.candidate_label, isSynthetic: false, mode: "audio", engine: "gemini",
       endReason: "completed", durationSeconds: 300, job, memory: emptyMemory(), transcriptTurns: 1, now: new Date(T0),
     }),
   };
   const transcript: TranscriptTurn[] = [
-    { id: "t1", session_id: "s1", agency_id: "a1", seq: 1, role: "agent", text: "Bonjour", created_at: T0 },
+    { id: "t1", session_id: "s1", agency_id: "a1", attempt_number: 1, seq: 1, role: "agent", text: "Bonjour", created_at: T0 },
   ];
 
   it("gives the candidate their conversation without the agency's internal label", () => {

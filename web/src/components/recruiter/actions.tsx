@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckIcon, CopyIcon, PrinterIcon, Trash2Icon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, CopyIcon, DownloadIcon, FileJsonIcon, FileSpreadsheetIcon, FileTextIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { removeSession } from "@/app/actions/sessions";
 import {
@@ -9,17 +9,25 @@ import {
   AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export function CopyButton({
   value,
   label = "Copier",
   size = "default",
   variant = "outline",
+  onCopied,
 }: {
   value: string;
   label?: string;
   size?: React.ComponentProps<typeof Button>["size"];
   variant?: React.ComponentProps<typeof Button>["variant"];
+  onCopied?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -32,6 +40,7 @@ export function CopyButton({
           await navigator.clipboard.writeText(value);
           setCopied(true);
           toast.success("Lien copié");
+          onCopied?.();
           setTimeout(() => setCopied(false), 2000);
         } catch {
           toast.error("Copie impossible : sélectionnez le lien à la main.");
@@ -44,11 +53,34 @@ export function CopyButton({
   );
 }
 
-export function PrintButton() {
+/** Download the interview as PDF (lecture), CSV (Excel) or JSON. */
+export function ExportSessionMenu({ sessionId }: { sessionId: string }) {
+  const href = (format: "pdf" | "csv" | "json") => `/api/recruiter/sessions/${sessionId}/export?format=${format}`;
   return (
-    <Button type="button" variant="outline" onClick={() => window.print()}>
-      <PrinterIcon /> Imprimer
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline">
+          <DownloadIcon /> Exporter <ChevronDownIcon className="opacity-60" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuItem asChild>
+          <a href={href("pdf")} download>
+            <FileTextIcon /> PDF — compte rendu lisible
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href={href("csv")} download>
+            <FileSpreadsheetIcon /> Excel (CSV) — tableau
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href={href("json")} download>
+            <FileJsonIcon /> JSON — données brutes
+          </a>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

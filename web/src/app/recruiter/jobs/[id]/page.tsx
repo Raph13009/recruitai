@@ -83,14 +83,12 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-        <div className="space-y-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(16rem,1fr)]">
+        <div className="min-w-0 space-y-6">
           <Card id="inviter" className="scroll-mt-20">
             <CardHeader>
-              <CardTitle className="text-lg">Envoyer une invitation</CardTitle>
-              <CardDescription>
-                Un e-mail avec un lien unique. Une seule tentative par candidat.
-              </CardDescription>
+              <CardTitle className="text-lg">Nouveau candidat</CardTitle>
+              <CardDescription>Créez un lien, puis envoyez-le par e-mail ou copiez-le.</CardDescription>
             </CardHeader>
             <CardContent>
               {open ? (
@@ -123,7 +121,7 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
                       <MessagesSquareIcon />
                     </EmptyMedia>
                     <EmptyTitle>Aucun entretien</EmptyTitle>
-                    <EmptyDescription>Envoyez une invitation ci-dessus pour démarrer.</EmptyDescription>
+                    <EmptyDescription>Ajoutez un candidat ci-dessus pour démarrer.</EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               )}
@@ -131,7 +129,7 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
           </Card>
         </div>
 
-        <Card className="h-fit">
+        <Card className="h-fit lg:sticky lg:top-20">
           <CardHeader>
             <CardTitle className="text-lg">Fiche du poste</CardTitle>
             <CardDescription>La seule source d’information de l’intervieweur.</CardDescription>

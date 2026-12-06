@@ -232,18 +232,30 @@ function seedSyntheticCandidates(store: Store, job: Job, config: InterviewConfig
     const session: InterviewSession = {
       id: randomUUID(), agency_id: job.agency_id, job_id: job.id, interview_config_id: config.id,
       token: person.token, candidate_label: person.label, candidate_email: null, invited_at: null, is_synthetic: true,
-      status: "completed", mode: "avatar", engine: "gemini", end_reason: "completed", live_starts: 1, memory,
+      status: "completed", mode: "avatar", engine: "gemini", end_reason: "completed", live_starts: 1,
+      max_attempts: 1, attempts_used: 1, memory,
       recruiter_status: "to_review", recruiter_rating: null, is_favorite: false, next_action: null,
       created_at: minutesAgo(person.startedAgo + 30), started_at: started, completed_at: completed,
     };
     store.sessions.push(session);
     person.lines.forEach(([role, text], i) =>
       store.transcripts.push({
-        id: randomUUID(), session_id: session.id, agency_id: session.agency_id, seq: i + 1, role, text, created_at: started,
+        id: randomUUID(),
+        session_id: session.id,
+        agency_id: session.agency_id,
+        attempt_number: 1,
+        seq: i + 1,
+        role,
+        text,
+        created_at: started,
       }),
     );
     store.reports.push({
-      id: randomUUID(), session_id: session.id, agency_id: session.agency_id, created_at: completed,
+      id: randomUUID(),
+      session_id: session.id,
+      agency_id: session.agency_id,
+      attempt_number: 1,
+      created_at: completed,
       content: buildReport({
         sessionId: session.id, candidateLabel: session.candidate_label, isSynthetic: true, mode: session.mode,
         engine: session.engine, endReason: session.end_reason, durationSeconds: person.minutes * 60,
@@ -257,7 +269,7 @@ function seedSyntheticCandidates(store: Store, job: Job, config: InterviewConfig
     id: randomUUID(), agency_id: job.agency_id, job_id: job.id, interview_config_id: config.id,
     token: newToken(), candidate_label: "Candidat C-104 (synthétique)", candidate_email: null, invited_at: null,
     is_synthetic: true, status: "created", mode: null, engine: null, end_reason: null, live_starts: 0,
-    memory: emptyMemory(),
+    max_attempts: 1, attempts_used: 0, memory: emptyMemory(),
     recruiter_status: "to_review", recruiter_rating: null, is_favorite: false, next_action: null,
     created_at: minutesAgo(20), started_at: null, completed_at: null,
   });
@@ -602,19 +614,21 @@ export async function publicDemoJob(): Promise<Job | null> {
 
 function insertSession(
   job: Job,
-  input: { label?: string; email?: string | null; invited?: boolean } = {},
+  input: { label?: string; email?: string | null; invited?: boolean; maxAttempts?: number } = {},
 ): InterviewSession | null {
   const store = db();
   const config = store.interview_configs.find((c) => c.job_id === job.id);
   if (!config) return null;
   const email = input.email?.trim().toLowerCase() || null;
   const label = input.label?.trim() || email || "Candidat anonyme";
+  const maxAttempts = Math.min(5, Math.max(1, input.maxAttempts ?? 1));
   const t = now();
   const session: InterviewSession = {
     id: randomUUID(), agency_id: job.agency_id, job_id: job.id, interview_config_id: config.id,
     token: newToken(), candidate_label: label, candidate_email: email,
     invited_at: input.invited ? t : null, is_synthetic: false,
-    status: "created", mode: null, engine: null, end_reason: null, live_starts: 0, memory: emptyMemory(),
+    status: "created", mode: null, engine: null, end_reason: null, live_starts: 0,
+    max_attempts: maxAttempts, attempts_used: 0, memory: emptyMemory(),
     recruiter_status: "to_review", recruiter_rating: null, is_favorite: false, next_action: null,
     created_at: t, started_at: null, completed_at: null,
   };
@@ -626,7 +640,7 @@ function insertSession(
 /** New interview link for a job of this agency. Only open jobs accept new interviews. */
 export async function createSession(
   agencyId: string,
-  input: { jobId: string; candidateEmail?: string; candidateLabel?: string },
+  input: { jobId: string; candidateEmail?: string; candidateLabel?: string; maxAttempts?: number },
 ): Promise<InterviewSession | null> {
   const job = db().jobs.find((j) => j.id === input.jobId && j.agency_id === agencyId);
   if (!job || job.status !== "open") return null;
@@ -634,6 +648,7 @@ export async function createSession(
     label: input.candidateLabel,
     email: input.candidateEmail,
     invited: Boolean(input.candidateEmail),
+    maxAttempts: input.maxAttempts,
   });
 }
 
@@ -697,12 +712,29 @@ export async function deleteSession(agencyId: string, id: string): Promise<boole
   return true;
 }
 
-export async function getTranscript(sessionId: string): Promise<TranscriptTurn[]> {
-  return clone(db().transcripts.filter((t) => t.session_id === sessionId).sort((a, b) => a.seq - b.seq));
+export async function getTranscript(sessionId: string, attemptNumber?: number): Promise<TranscriptTurn[]> {
+  return clone(
+    db()
+      .transcripts
+      .filter((t) => t.session_id === sessionId && (attemptNumber == null || (t.attempt_number ?? 1) === attemptNumber))
+      .sort((a, b) => (a.attempt_number ?? 1) - (b.attempt_number ?? 1) || a.seq - b.seq),
+  );
 }
 
-export async function getReport(sessionId: string): Promise<Report | null> {
-  return clone(db().reports.find((r) => r.session_id === sessionId) ?? null);
+export async function listReports(sessionId: string): Promise<Report[]> {
+  return clone(
+    db()
+      .reports
+      .filter((r) => r.session_id === sessionId)
+      .map((r) => ({ ...r, attempt_number: r.attempt_number ?? 1 }))
+      .sort((a, b) => a.attempt_number - b.attempt_number),
+  );
+}
+
+export async function getReport(sessionId: string, attemptNumber?: number): Promise<Report | null> {
+  const rows = await listReports(sessionId);
+  if (attemptNumber != null) return rows.find((r) => r.attempt_number === attemptNumber) ?? null;
+  return rows.at(-1) ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -770,12 +802,21 @@ export async function getSessionContext(token: string): Promise<SessionContext |
 /** Marks the call as started and counts the start. Returns the number of starts so far. */
 export async function markStarted(token: string, mode: InterviewMode, engine: InterviewEngineKind): Promise<number> {
   const session = await liveSession(token);
-  if (!session || session.status === "completed") return session?.live_starts ?? 0;
+  if (!session) return 0;
+  if (session.status === "completed") {
+    if (session.attempts_used >= session.max_attempts) return session.live_starts;
+    session.end_reason = null;
+    session.completed_at = null;
+    session.memory = emptyMemory();
+    session.started_at = now();
+    session.live_starts = 1;
+  } else {
+    session.started_at ??= now();
+    session.live_starts += 1;
+  }
   session.status = "in_progress";
   session.mode = mode;
   session.engine = engine;
-  session.started_at ??= now();
-  session.live_starts += 1;
   save();
   await rememberForCandidate(token);
   return session.live_starts;
@@ -796,11 +837,20 @@ export async function appendTranscript(token: string, turns: { role: TranscriptR
   const store = db();
   const session = await liveSession(token);
   if (!session) return 0;
-  let seq = store.transcripts.filter((t) => t.session_id === session.id).length;
+  const attemptNumber = Math.min(session.max_attempts, Math.max(1, session.attempts_used + 1));
+  let seq = store.transcripts.filter(
+    (t) => t.session_id === session.id && (t.attempt_number ?? 1) === attemptNumber,
+  ).length;
   for (const turn of turns) {
     store.transcripts.push({
-      id: randomUUID(), session_id: session.id, agency_id: session.agency_id, seq: ++seq,
-      role: turn.role, text: turn.text, created_at: now(),
+      id: randomUUID(),
+      session_id: session.id,
+      agency_id: session.agency_id,
+      attempt_number: attemptNumber,
+      seq: ++seq,
+      role: turn.role,
+      text: turn.text,
+      created_at: now(),
     });
   }
   save();
@@ -808,27 +858,40 @@ export async function appendTranscript(token: string, turns: { role: TranscriptR
   return seq;
 }
 
-/** Closes the interview and builds the factual report. Idempotent: a second call returns the same report. */
+/** Closes the current attempt and builds its factual report. Idempotent per attempt. */
 export async function completeSession(token: string, reason: EndReason, usedMode?: InterviewMode): Promise<Report | null> {
   const store = db();
   const session = await liveSession(token);
   const job = session && store.jobs.find((j) => j.id === session.job_id);
   if (!session || !job) return null;
-  const existing = store.reports.find((r) => r.session_id === session.id);
-  if (existing) return clone(existing);
+  const attemptNumber = Math.min(session.max_attempts, Math.max(1, session.attempts_used + 1));
+  const existing = store.reports.find((r) => r.session_id === session.id && (r.attempt_number ?? 1) === attemptNumber);
+  if (existing) {
+    session.attempts_used = Math.max(session.attempts_used, attemptNumber);
+    session.status = "completed";
+    session.completed_at ??= now();
+    session.end_reason ??= reason;
+    save();
+    return clone({ ...existing, attempt_number: existing.attempt_number ?? attemptNumber });
+  }
 
   // The browser reports what actually ran (the video may have fallen back to audio).
   if (usedMode && session.mode) session.mode = usedMode;
   session.status = "completed";
   session.completed_at = now();
   session.end_reason = reason;
+  session.attempts_used = attemptNumber;
   const report: Report = {
-    id: randomUUID(), session_id: session.id, agency_id: session.agency_id, created_at: now(),
+    id: randomUUID(),
+    session_id: session.id,
+    agency_id: session.agency_id,
+    attempt_number: attemptNumber,
+    created_at: now(),
     content: buildReport({
       sessionId: session.id, candidateLabel: session.candidate_label, isSynthetic: session.is_synthetic,
       mode: session.mode, engine: session.engine, endReason: reason, durationSeconds: durationSeconds(session),
       job: jobBrief(job), memory: session.memory,
-      transcriptTurns: store.transcripts.filter((t) => t.session_id === session.id).length,
+      transcriptTurns: store.transcripts.filter((t) => t.session_id === session.id && (t.attempt_number ?? 1) === attemptNumber).length,
     }),
   };
   store.reports.push(report);

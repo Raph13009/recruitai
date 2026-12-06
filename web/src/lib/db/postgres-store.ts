@@ -361,7 +361,7 @@ export async function publicDemoJob(): Promise<Job | null> {
 
 async function insertSession(
   job: Job,
-  input: { label?: string; email?: string | null; invited?: boolean } = {},
+  input: { label?: string; email?: string | null; invited?: boolean; maxAttempts?: number } = {},
 ): Promise<InterviewSession | null> {
   const { rows: configs } = await query<{ id: string }>(
     `select id from interview_configs where job_id = $1 limit 1`,
@@ -370,27 +370,30 @@ async function insertSession(
   if (!configs[0]) return null;
   const email = input.email?.trim().toLowerCase() || null;
   const label = input.label?.trim() || email || "Candidat anonyme";
+  const maxAttempts = Math.min(5, Math.max(1, input.maxAttempts ?? 1));
   const t = now();
   const session: InterviewSession = {
     id: randomUUID(), agency_id: job.agency_id, job_id: job.id, interview_config_id: configs[0].id,
     token: newToken(), candidate_label: label, candidate_email: email,
     invited_at: input.invited ? t : null, is_synthetic: false,
-    status: "created", mode: null, engine: null, end_reason: null, live_starts: 0, memory: emptyMemory(),
+    status: "created", mode: null, engine: null, end_reason: null, live_starts: 0,
+    max_attempts: maxAttempts, attempts_used: 0, memory: emptyMemory(),
     recruiter_status: "to_review", recruiter_rating: null, is_favorite: false, next_action: null,
     created_at: t, started_at: null, completed_at: null,
   };
   const { rows } = await query(
     `insert into sessions (
       id, agency_id, job_id, interview_config_id, token, candidate_label, candidate_email, invited_at,
-      is_synthetic, status, mode, engine, end_reason, live_starts, memory, recruiter_status,
-      recruiter_rating, is_favorite, next_action, created_at, started_at, completed_at
+      is_synthetic, status, mode, engine, end_reason, live_starts, max_attempts, attempts_used, memory,
+      recruiter_status, recruiter_rating, is_favorite, next_action, created_at, started_at, completed_at
     ) values (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19,$20,$21,$22
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19,$20,$21,$22,$23,$24
     ) returning *`,
     [
       session.id, session.agency_id, session.job_id, session.interview_config_id, session.token,
       session.candidate_label, session.candidate_email, session.invited_at, session.is_synthetic,
       session.status, session.mode, session.engine, session.end_reason, session.live_starts,
+      session.max_attempts, session.attempts_used,
       JSON.stringify(session.memory), session.recruiter_status, session.recruiter_rating,
       session.is_favorite, session.next_action, session.created_at, session.started_at, session.completed_at,
     ],
@@ -400,7 +403,7 @@ async function insertSession(
 
 export async function createSession(
   agencyId: string,
-  input: { jobId: string; candidateEmail?: string; candidateLabel?: string },
+  input: { jobId: string; candidateEmail?: string; candidateLabel?: string; maxAttempts?: number },
 ): Promise<InterviewSession | null> {
   const job = await getJob(agencyId, input.jobId);
   if (!job || job.status !== "open") return null;
@@ -408,6 +411,7 @@ export async function createSession(
     label: input.candidateLabel,
     email: input.candidateEmail,
     invited: Boolean(input.candidateEmail),
+    maxAttempts: input.maxAttempts,
   });
 }
 
@@ -468,17 +472,40 @@ export async function deleteSession(agencyId: string, id: string): Promise<boole
   return (rowCount ?? 0) > 0;
 }
 
-export async function getTranscript(sessionId: string): Promise<TranscriptTurn[]> {
+export async function getTranscript(sessionId: string, attemptNumber?: number): Promise<TranscriptTurn[]> {
+  if (attemptNumber != null) {
+    const { rows } = await query<TranscriptTurn>(
+      `select * from transcripts where session_id = $1 and attempt_number = $2 order by seq asc`,
+      [sessionId, attemptNumber],
+    );
+    return rows;
+  }
   const { rows } = await query<TranscriptTurn>(
-    `select * from transcripts where session_id = $1 order by seq asc`,
+    `select * from transcripts where session_id = $1 order by attempt_number asc, seq asc`,
     [sessionId],
   );
   return rows;
 }
 
-export async function getReport(sessionId: string): Promise<Report | null> {
-  const { rows } = await query<Report>(`select * from reports where session_id = $1`, [sessionId]);
-  return rows[0] ?? null;
+export async function listReports(sessionId: string): Promise<Report[]> {
+  const { rows } = await query<Report>(
+    `select * from reports where session_id = $1 order by attempt_number asc`,
+    [sessionId],
+  );
+  return rows.map((r) => ({ ...r, attempt_number: r.attempt_number ?? 1 }));
+}
+
+export async function getReport(sessionId: string, attemptNumber?: number): Promise<Report | null> {
+  if (attemptNumber != null) {
+    const { rows } = await query<Report>(
+      `select * from reports where session_id = $1 and attempt_number = $2`,
+      [sessionId, attemptNumber],
+    );
+    const row = rows[0];
+    return row ? { ...row, attempt_number: row.attempt_number ?? attemptNumber } : null;
+  }
+  const rows = await listReports(sessionId);
+  return rows.at(-1) ?? null;
 }
 
 export async function getSessionByToken(token: string): Promise<InterviewSession | null> {
@@ -523,9 +550,18 @@ async function patchSession(id: string, patch: Partial<InterviewSession>): Promi
 
 export async function markStarted(token: string, mode: InterviewMode, engine: InterviewEngineKind): Promise<number> {
   const session = await getSessionByToken(token);
-  if (!session || session.status === "completed") return session?.live_starts ?? 0;
+  if (!session) return 0;
+  if (session.status === "completed") {
+    if (session.attempts_used >= session.max_attempts) return session.live_starts;
+  }
+  const freshAttempt = session.status === "completed";
   const updated = await patchSession(session.id, {
-    status: "in_progress", mode, engine, started_at: session.started_at ?? now(), live_starts: session.live_starts + 1,
+    status: "in_progress",
+    mode,
+    engine,
+    started_at: freshAttempt ? now() : (session.started_at ?? now()),
+    live_starts: freshAttempt ? 1 : session.live_starts + 1,
+    ...(freshAttempt ? { end_reason: null, completed_at: null, memory: emptyMemory() } : {}),
   });
   return updated.live_starts;
 }
@@ -542,23 +578,30 @@ export async function recordFact(token: string, input: FactInput): Promise<Candi
 export async function appendTranscript(token: string, turns: { role: TranscriptRole; text: string }[]): Promise<number> {
   const session = await getSessionByToken(token);
   if (!session) return 0;
+  const attemptNumber = Math.min(session.max_attempts, Math.max(1, session.attempts_used + 1));
   for (let attempt = 0; ; attempt++) {
     const { rows: countRows } = await query<{ n: string }>(
-      `select count(*)::text as n from transcripts where session_id = $1`,
-      [session.id],
+      `select count(*)::text as n from transcripts where session_id = $1 and attempt_number = $2`,
+      [session.id, attemptNumber],
     );
     let seq = Number(countRows[0]?.n ?? 0);
     const rows: TranscriptTurn[] = turns.map((turn) => ({
-      id: randomUUID(), session_id: session.id, agency_id: session.agency_id, seq: ++seq,
-      role: turn.role, text: turn.text, created_at: now(),
+      id: randomUUID(),
+      session_id: session.id,
+      agency_id: session.agency_id,
+      attempt_number: attemptNumber,
+      seq: ++seq,
+      role: turn.role,
+      text: turn.text,
+      created_at: now(),
     }));
     if (!rows.length) return seq;
     try {
       for (const row of rows) {
         await query(
-          `insert into transcripts (id, session_id, agency_id, seq, role, text, created_at)
-           values ($1,$2,$3,$4,$5,$6,$7)`,
-          [row.id, row.session_id, row.agency_id, row.seq, row.role, row.text, row.created_at],
+          `insert into transcripts (id, session_id, agency_id, attempt_number, seq, role, text, created_at)
+           values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [row.id, row.session_id, row.agency_id, row.attempt_number, row.seq, row.role, row.text, row.created_at],
         );
       }
       return seq;
@@ -572,20 +615,38 @@ export async function appendTranscript(token: string, turns: { role: TranscriptR
 export async function completeSession(token: string, reason: EndReason, usedMode?: InterviewMode): Promise<Report | null> {
   const session = await getSessionByToken(token);
   if (!session) return null;
-  const existing = await getReport(session.id);
-  if (existing) return existing;
+  const attemptNumber = Math.min(session.max_attempts, Math.max(1, session.attempts_used + 1));
+  const existing = await getReport(session.id, attemptNumber);
+  if (existing) {
+    if (session.attempts_used < attemptNumber) {
+      await patchSession(session.id, {
+        status: "completed",
+        completed_at: session.completed_at ?? now(),
+        end_reason: session.end_reason ?? reason,
+        attempts_used: attemptNumber,
+      });
+    }
+    return existing;
+  }
   const job = await getJob(session.agency_id, session.job_id);
   if (!job) return null;
   const closed = await patchSession(session.id, {
-    status: "completed", completed_at: now(), end_reason: reason,
+    status: "completed",
+    completed_at: now(),
+    end_reason: reason,
+    attempts_used: attemptNumber,
     ...(usedMode && session.mode ? { mode: usedMode } : {}),
   });
   const { rows: countRows } = await query<{ n: string }>(
-    `select count(*)::text as n from transcripts where session_id = $1`,
-    [session.id],
+    `select count(*)::text as n from transcripts where session_id = $1 and attempt_number = $2`,
+    [session.id, attemptNumber],
   );
   const report: Report = {
-    id: randomUUID(), session_id: closed.id, agency_id: closed.agency_id, created_at: now(),
+    id: randomUUID(),
+    session_id: closed.id,
+    agency_id: closed.agency_id,
+    attempt_number: attemptNumber,
+    created_at: now(),
     content: buildReport({
       sessionId: closed.id, candidateLabel: closed.candidate_label, isSynthetic: closed.is_synthetic,
       mode: closed.mode, engine: closed.engine, endReason: reason, durationSeconds: durationSeconds(closed),
@@ -594,13 +655,13 @@ export async function completeSession(token: string, reason: EndReason, usedMode
   };
   try {
     const { rows } = await query(
-      `insert into reports (id, session_id, agency_id, content, created_at)
-       values ($1,$2,$3,$4::jsonb,$5) returning *`,
-      [report.id, report.session_id, report.agency_id, JSON.stringify(report.content), report.created_at],
+      `insert into reports (id, session_id, agency_id, attempt_number, content, created_at)
+       values ($1,$2,$3,$4,$5::jsonb,$6) returning *`,
+      [report.id, report.session_id, report.agency_id, report.attempt_number, JSON.stringify(report.content), report.created_at],
     );
-    return rows[0] as Report;
+    return rows[0] ? { ...(rows[0] as Report), attempt_number: (rows[0] as Report).attempt_number ?? attemptNumber } : null;
   } catch (err) {
-    const again = await getReport(session.id);
+    const again = await getReport(session.id, attemptNumber);
     if (again) return again;
     throw err;
   }

@@ -2,18 +2,19 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DownloadIcon, HourglassIcon, RadioIcon, SquareIcon } from "lucide-react";
+import { ExternalLinkIcon, HourglassIcon, SquareIcon } from "lucide-react";
 import { closeSession } from "@/app/actions/sessions";
-import { CopyButton, DeleteSessionButton, PrintButton } from "@/components/recruiter/actions";
+import { CopyButton, DeleteSessionButton, ExportSessionMenu } from "@/components/recruiter/actions";
+import { buildAttemptPanes } from "@/components/recruiter/attempt-panes";
+import { AttemptSwitcher } from "@/components/recruiter/attempt-switcher";
 import { PageBody, PageHeader, PageIntro, PageSkeleton } from "@/components/recruiter/page-header";
-import { ReportView, TranscriptView } from "@/components/recruiter/report-view";
 import { modeLabel, SessionStatusBadge } from "@/components/recruiter/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { requireRecruiter } from "@/lib/auth/dal";
-import { durationSeconds, getAgency, getJob, getReport, getSession, getTranscript } from "@/lib/db";
+import { durationSeconds, getAgency, getJob, getSession, getTranscript, listReports } from "@/lib/db";
 import { formatDateTime, formatDuration } from "@/lib/format";
 
 export const metadata = { title: "Compte rendu" };
@@ -43,16 +44,33 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
   const [{ id }, recruiter] = await Promise.all([params, requireRecruiter()]);
   const session = await getSession(recruiter.agency.id, id);
   if (!session) notFound();
-  const [job, report, transcript, agency] = await Promise.all([
+  const [job, reports, transcript, agency] = await Promise.all([
     getJob(recruiter.agency.id, session.job_id),
-    getReport(session.id),
+    listReports(session.id),
     getTranscript(session.id),
     getAgency(recruiter.agency.id),
   ]);
   const persona = agency?.interviewer.persona_name ?? "Intervieweur";
   const duration = durationSeconds(session);
   const mode = modeLabel(session.mode, session.engine);
-  const link = session.status === "completed" ? null : await interviewLink(session.token);
+  const link = await interviewLink(session.token);
+  const maxAttempts = session.max_attempts ?? 1;
+  const attemptsUsed = session.attempts_used ?? 0;
+  const attemptsLeft = Math.max(0, maxAttempts - attemptsUsed);
+  const linkOpen = attemptsLeft > 0 || session.status !== "completed";
+
+  const transcriptsByAttempt = new Map<number, typeof transcript>();
+  for (const turn of transcript) {
+    const n = turn.attempt_number ?? 1;
+    const list = transcriptsByAttempt.get(n) ?? [];
+    list.push(turn);
+    transcriptsByAttempt.set(n, list);
+  }
+  const panes = buildAttemptPanes(maxAttempts, reports, transcriptsByAttempt, attemptsUsed);
+  const defaultAttempt =
+    [...panes].reverse().find((p) => p.report)?.attempt
+    ?? (attemptsUsed > 0 ? attemptsUsed : 1);
+  const hasAnyReport = reports.length > 0;
 
   const meta = [
     job && (
@@ -64,6 +82,7 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
     session.completed_at && `Terminé le ${formatDateTime(session.completed_at)}`,
     duration !== null && `Durée ${formatDuration(duration)}`,
     mode,
+    `${attemptsUsed}/${maxAttempts} tentative${maxAttempts > 1 ? "s" : ""}`,
   ].filter(Boolean);
 
   return (
@@ -81,13 +100,7 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
         }
         actions={
           <>
-            {report && <PrintButton />}
-            <Button asChild variant="outline">
-              <a href={`/api/recruiter/sessions/${session.id}/export`} download>
-                <DownloadIcon /> Exporter (JSON)
-              </a>
-            </Button>
-            {link && <CopyButton value={link} label="Copier le lien" />}
+            {hasAnyReport && <ExportSessionMenu sessionId={session.id} />}
             {session.status === "in_progress" && (
               <form action={closeSession}>
                 <input type="hidden" name="id" value={session.id} />
@@ -101,11 +114,37 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
         }
       />
 
-      {report ? (
-        <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
-          <ReportView report={report.content} />
-          <TranscriptView turns={transcript} persona={persona} />
-        </div>
+      <Card className="mb-6">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Lien d’entretien</CardTitle>
+          <CardDescription>
+            {attemptsLeft > 0
+              ? `${attemptsLeft} tentative${attemptsLeft > 1 ? "s" : ""} restante${attemptsLeft > 1 ? "s" : ""} sur ${maxAttempts}.`
+              : `Toutes les tentatives ont été utilisées (${maxAttempts}/${maxAttempts}).`}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <code className="min-w-0 flex-1 truncate rounded-md bg-muted px-3 py-2 text-xs">{link}</code>
+          <div className="flex flex-wrap gap-2">
+            <CopyButton value={link} label="Copier" size="sm" />
+            {linkOpen && (
+              <Button asChild variant="outline" size="sm">
+                <a href={link} target="_blank" rel="noreferrer">
+                  <ExternalLinkIcon /> Ouvrir
+                </a>
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {hasAnyReport || session.status === "in_progress" || attemptsUsed > 0 ? (
+        <AttemptSwitcher
+          attempts={panes}
+          persona={persona}
+          defaultAttempt={defaultAttempt}
+          inProgress={session.status === "in_progress"}
+        />
       ) : session.status === "created" ? (
         <Card>
           <CardContent>
@@ -119,35 +158,19 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
                   Le lien n’a pas encore été utilisé. Le compte rendu apparaîtra ici à la fin de l’entretien.
                 </EmptyDescription>
               </EmptyHeader>
-              {link && (
-                <EmptyContent>
-                  <code className="block w-full truncate rounded-md bg-muted px-3 py-2 text-xs">{link}</code>
-                  <CopyButton value={link} label="Copier le lien" />
-                </EmptyContent>
-              )}
+              <EmptyContent>
+                <p className="text-sm text-muted-foreground">Utilisez le lien ci-dessus pour l’envoyer au candidat.</p>
+              </EmptyContent>
             </Empty>
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
-          <Card>
-            <CardContent>
-              <Empty>
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <RadioIcon />
-                  </EmptyMedia>
-                  <EmptyTitle>Entretien en cours</EmptyTitle>
-                  <EmptyDescription>
-                    Le compte rendu est créé à la fin de l’appel. Si le candidat a fermé la page sans terminer, closez
-                    l’entretien pour obtenir le compte rendu de ce qui a été dit.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            </CardContent>
-          </Card>
-          <TranscriptView turns={transcript} persona={persona} />
-        </div>
+        <AttemptSwitcher
+          attempts={panes}
+          persona={persona}
+          defaultAttempt={defaultAttempt}
+          inProgress={false}
+        />
       )}
     </>
   );

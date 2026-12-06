@@ -64,6 +64,8 @@ export function normalizeSession(row: InterviewSession): InterviewSession {
     engine: row.engine ?? null,
     end_reason: row.end_reason ?? null,
     live_starts: row.live_starts ?? 0,
+    max_attempts: Math.min(5, Math.max(1, row.max_attempts ?? 1)),
+    attempts_used: Math.min(5, Math.max(0, row.attempts_used ?? 0)),
     recruiter_status: row.recruiter_status ?? "to_review",
     recruiter_rating: row.recruiter_rating ?? null,
     is_favorite: row.is_favorite ?? false,
@@ -128,6 +130,8 @@ export function candidatePayloadOf(
   return {
     token: session.token,
     status: session.status,
+    max_attempts: session.max_attempts ?? 1,
+    attempts_used: session.attempts_used ?? 0,
     agency: brief.agency,
     job: {
       title: brief.job_title, location: brief.location, contract: brief.contract,

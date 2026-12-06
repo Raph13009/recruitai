@@ -1,8 +1,6 @@
 "use client";
 
-import {
-  KeyboardIcon, Loader2Icon, MicIcon, MicOffIcon, VideoIcon, VideoOffIcon,
-} from "lucide-react";
+import { Loader2Icon, MicIcon, MicOffIcon, VideoIcon, VideoOffIcon } from "lucide-react";
 import { LevelMeter, SelfView } from "@/components/interview/self-view";
 import type { MicState } from "@/components/interview/devices";
 import { AgencyBanner } from "@/components/recruiter/agency-banner";
@@ -11,10 +9,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { CandidateSessionPayload } from "@/lib/db/types";
 
 const MIC_HELP: Record<Exclude<MicState, "ready">, string> = {
-  idle: "Activez votre micro pour vérifier qu'on vous entend.",
-  requesting: "Votre navigateur vous demande l'accès au micro…",
-  denied: "Le micro est bloqué. Autorisez-le dans la barre d'adresse du navigateur, puis réessayez.",
-  unavailable: "Aucun micro n'a été trouvé sur cet appareil.",
+  idle: "Activez votre micro pour vérifier qu’on vous entend.",
+  requesting: "Votre navigateur vous demande l’accès au micro…",
+  denied: "Le micro est bloqué. Autorisez-le dans la barre d’adresse du navigateur, puis réessayez.",
+  unavailable: "Aucun micro n’a été trouvé sur cet appareil.",
 };
 
 /** Waiting room: the candidate checks mic and camera, then joins. */
@@ -31,22 +29,20 @@ export function Lobby({
   camera: { stream: MediaStream | null; on: boolean; error: string | null; toggle: () => void };
   joining: boolean;
   error: string | null;
-  /** `typed`: join without a mic and answer in writing (the interviewer still speaks). */
-  onJoin: (typed: boolean) => void;
+  onJoin: () => void;
 }) {
   const { job } = payload;
   const micReady = mic.state === "ready";
-  // Rejoindre stays available: mic permission is requested inside the click (needed on mobile).
 
   return (
     <div className="flex min-h-[calc(100svh-4.5rem)] flex-col items-center justify-center px-4 pb-10 sm:px-6">
       <div className="flex w-full max-w-2xl flex-col gap-6">
         <AgencyBanner url={payload.branding.banner_url} className="rounded-2xl md:h-28" />
         <div>
-          <p className="text-sm text-muted-foreground">{payload.agency}</p>
-          <h1 className="display mt-1 text-2xl font-semibold leading-tight [overflow-wrap:anywhere] sm:text-3xl">
+          <h1 className="display text-2xl font-semibold leading-tight [overflow-wrap:anywhere] sm:text-3xl">
             {job.title}
           </h1>
+          <p className="mt-2 text-sm text-muted-foreground">Vérifiez votre micro, puis rejoignez l’entretien.</p>
         </div>
 
         <section aria-label="Vérification du micro et de la caméra">
@@ -96,25 +92,15 @@ export function Lobby({
           </p>
         )}
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div>
           <Button
             size="lg"
             className="h-11 rounded-full px-6 text-base"
-            onClick={() => onJoin(false)}
+            onClick={onJoin}
             disabled={joining || mic.state === "denied" || mic.state === "unavailable"}
           >
             {joining ? <Loader2Icon className="animate-spin" /> : <VideoIcon />}
             {joining ? "Connexion…" : "Rejoindre"}
-          </Button>
-          <Button
-            size="lg"
-            variant="outline"
-            className="h-11 rounded-full px-5"
-            onClick={() => onJoin(true)}
-            disabled={joining}
-          >
-            <KeyboardIcon />
-            Sans micro
           </Button>
         </div>
       </div>

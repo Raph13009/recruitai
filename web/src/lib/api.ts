@@ -22,9 +22,22 @@ export async function readJson<T>(req: Request, schema: ZodType<T>): Promise<{ d
   return { data: parsed.data };
 }
 
+/** Gemini / Google API quota or rate-limit signals. */
+export function isQuotaError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  const status = typeof err === "object" && err && "status" in err ? Number((err as { status?: number }).status) : NaN;
+  return status === 429 || /429|RESOURCE_EXHAUSTED|exceeded your current quota|rate.?limit|quota/i.test(message);
+}
+
 /** Maps thrown errors to a JSON response without leaking internals. */
 export function handleError(err: unknown) {
   if (err instanceof ConfigError) return fail(err.message, 503);
+  if (isQuotaError(err)) {
+    return fail(
+      "Quotas gratuits Gemini atteints. Attendez quelques instants, ou activez la facturation sur Google AI Studio pour lever la limite.",
+      429,
+    );
+  }
   const message = err instanceof Error ? err.message : "Erreur serveur.";
   return fail(message.slice(0, 200), 502);
 }

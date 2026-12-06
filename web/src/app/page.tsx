@@ -139,7 +139,7 @@ const FAQ = [
   },
   {
     q: "Le candidat doit-il installer une application ?",
-    a: "Non. Un navigateur récent suffit, sur téléphone ou ordinateur. Sans micro, il peut répondre par écrit ; la caméra est facultative.",
+    a: "Non. Un navigateur récent suffit, sur téléphone ou ordinateur. Un micro est nécessaire ; la caméra est facultative.",
   },
   {
     q: "Peut-on donner à l’intervieweur le visage d’un de nos recruteurs ?",
