@@ -60,10 +60,10 @@ describe("prompt", () => {
     expect(opening).toContain("Nous allons échanger pour le poste");
     expect(opening).not.toMatch(/êtes-vous prêt|on commence \?/i);
     const female = buildSystemInstruction(job, "Camille", "Aoede");
-    expect(female).toContain("Tu es Camille, assistante de recrutement IA");
+    expect(female).toContain("Tu es Camille, chargée de conduire un entretien de présélection");
     expect(female).toContain("accorde au féminin");
     expect(female).toContain("Lieu : Lyon");
-    expect(female).toContain("NE RESTE JAMAIS SILENCIEUSE");
+    expect(female).toContain("jamais de silence");
     expect(buildSystemInstruction(job, "Camille", "Charon")).toContain("accorde au masculin");
     expect(buildSystemInstruction(job, "Camille", "Unknown")).toContain("évite les accords genrés");
   });

@@ -3,9 +3,11 @@ import { base64ToBytes, bytesToBase64 } from "@/lib/client/audio";
 import { PcmBatcher } from "@/lib/client/pcm-batcher";
 
 // The interviewer's face: a LiveAvatar (HeyGen) photoreal avatar in LITE mode.
-// We do not let LiveAvatar run the conversation. The voice model (Gemini Live) runs in this browser
-// with our prompt and tools; its audio is streamed to the avatar over a WebSocket and the avatar
-// plays it back lip-synced through WebRTC. Protocol: https://docs.liveavatar.com/docs/lite-mode/events
+// We do not let LiveAvatar run the conversation. The voice model (Gemini Live or OpenAI Realtime)
+// runs in this browser with our prompt and tools; its audio is streamed to the avatar over a
+// WebSocket and the avatar plays it back lip-synced through WebRTC.
+// OpenAI Realtime must deliver PCM16 24 kHz (WebSocket), not WebRTC Opus — agent.speak is PCM-only.
+// Protocol: https://docs.liveavatar.com/docs/lite-mode/events
 //   -> agent.speak { audio: base64 PCM16 24 kHz mono }   (frames of about one second)
 //   -> agent.speak_end                                     (the utterance is complete)
 //   -> agent.interrupt                                     (barge-in: drop what is buffered)

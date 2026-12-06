@@ -11,6 +11,8 @@ export async function GET() {
   const postgres = usingPostgres();
   const supabase = usingSupabase();
   const storage = postgres ? "postgres" : supabase ? "supabase" : "local";
+  const openai = Boolean(env.openaiApiKey());
+  const voiceProvider = env.interviewVoiceProvider();
   return Response.json({
     ok: true,
     service: "recruitai-web",
@@ -20,11 +22,14 @@ export async function GET() {
     mock_db_persisted: !postgres && !supabase && env.persistMockDb(),
     database_configured: databaseConfigured(),
     supabase_configured: supabaseConfigured(),
+    /** Preferred stack from INTERVIEW_VOICE_PROVIDER (openai only outside production). */
+    interview_voice_provider: voiceProvider,
     /** "demo" = scripted interviewer with the browser's voice (no key configured). */
-    interview_engine: voice ? "gemini" : "demo",
+    interview_engine: voice ? (voiceProvider === "openai" && openai ? "openai" : "gemini") : "demo",
     gemini_configured: voice,
+    openai_configured: openai,
     liveavatar_configured: avatar,
     liveavatar_sandbox: avatar && env.liveAvatarSandbox(),
-    model: env.geminiModel(),
+    model: voiceProvider === "openai" && openai ? "gpt-realtime-2.1-mini" : env.geminiModel(),
   });
 }

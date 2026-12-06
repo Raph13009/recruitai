@@ -1,7 +1,9 @@
 import type { InterviewProgress } from "@/lib/interview/progress";
 
 // What the call screen needs from an interview engine, whichever one runs:
-// - "gemini": real-time voice model in the browser, optionally with the video avatar;
+// - "gemini": Gemini Live in the browser, optionally with the video avatar;
+// - "openai": OpenAI Realtime (local / test), LiveAvatar or Tavus Echo PCM path;
+// - "tavus": Tavus Full Pipeline (Daily room owns STT/LLM/TTS/Face);
 // - "demo": scripted interviewer with the browser's own speech services (no API key).
 
 export type Role = "agent" | "candidate";
@@ -26,7 +28,7 @@ export interface EngineHandlers {
 }
 
 export interface InterviewEngine {
-  readonly kind: "gemini" | "demo";
+  readonly kind: "gemini" | "openai" | "demo" | "tavus";
   /** True while the video avatar is the one speaking. */
   readonly video: boolean;
   /**

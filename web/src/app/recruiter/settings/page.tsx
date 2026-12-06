@@ -39,6 +39,8 @@ async function Settings() {
   ]);
 
   const voiceReady = Boolean(env.geminiApiKey());
+  const openaiReady = Boolean(env.openaiApiKey());
+  const voiceProvider = env.interviewVoiceProvider();
   const avatarKey = Boolean(env.liveAvatarApiKey());
   const sandbox = env.liveAvatarSandbox();
   const avatarService = !avatarKey ? "off" : sandbox ? "sandbox" : "live";
@@ -49,11 +51,14 @@ async function Settings() {
     {
       icon: AudioLinesIcon,
       name: "Voix en temps réel",
-      detail: voiceReady
-        ? `Gemini Live, modèle ${env.geminiModel()}.`
-        : "Aucune clé GEMINI_API_KEY : les entretiens tournent en mode démo, avec un script et la voix du navigateur.",
-      status: voiceReady ? "Active" : "Mode démo",
-      ok: voiceReady,
+      detail:
+        voiceProvider === "openai" && openaiReady
+          ? "OpenAI Realtime (gpt-realtime-2.1-mini), local. Gemini reste le fallback."
+          : voiceReady
+            ? `Gemini Live, modèle ${env.geminiModel()}.`
+            : "Aucune clé GEMINI_API_KEY : les entretiens tournent en mode démo, avec un script et la voix du navigateur.",
+      status: voiceProvider === "openai" && openaiReady ? "OpenAI" : voiceReady ? "Active" : "Mode démo",
+      ok: voiceProvider === "openai" ? openaiReady : voiceReady,
     },
     {
       icon: ScanFaceIcon,
@@ -108,7 +113,11 @@ async function Settings() {
               <CardDescription>Ce que voient et entendent vos candidats pendant la visio.</CardDescription>
             </CardHeader>
             <CardContent>
-              <InterviewerForm settings={agency.interviewer} avatarService={avatarService} />
+              <InterviewerForm
+                settings={agency.interviewer}
+                avatarService={avatarService}
+                voiceProvider={voiceProvider === "openai" && openaiReady ? "openai" : "gemini"}
+              />
             </CardContent>
           </Card>
 

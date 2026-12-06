@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BriefcaseIcon, LayoutDashboardIcon, MessagesSquareIcon, PaletteIcon, Settings2Icon } from "lucide-react";
+import { BriefcaseIcon, FlaskConicalIcon, LayoutDashboardIcon, MessagesSquareIcon, PaletteIcon, Settings2Icon } from "lucide-react";
 import {
   SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar";
@@ -13,17 +13,19 @@ const ITEMS = [
   { href: "/recruiter/sessions", label: "Entretiens", icon: MessagesSquareIcon },
   { href: "/recruiter/branding", label: "Branding", icon: PaletteIcon },
   { href: "/recruiter/settings", label: "Réglages", icon: Settings2Icon },
+  { href: "/recruiter/lab", label: "Lab", icon: FlaskConicalIcon, ownerOnly: true },
 ];
 
-export function NavMain() {
+export function NavMain({ isOwner = false }: { isOwner?: boolean }) {
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
+  const items = ITEMS.filter((item) => !item.ownerOnly || isOwner);
 
   return (
     <SidebarGroup>
       <SidebarGroupLabel>Recrutement</SidebarGroupLabel>
       <SidebarMenu>
-        {ITEMS.map((item) => {
+        {items.map((item) => {
           const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
           return (
             <SidebarMenuItem key={item.href}>

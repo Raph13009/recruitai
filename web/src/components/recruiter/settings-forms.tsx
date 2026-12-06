@@ -14,6 +14,7 @@ import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/compon
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { AgencyBranding, InterviewerSettings } from "@/lib/db/types";
+import { OPENAI_VOICES } from "@/lib/interview/openai-voices";
 import { VOICES } from "@/lib/interview/voices";
 import { cn } from "@/lib/utils";
 
@@ -139,10 +140,13 @@ interface AvatarList {
 export function InterviewerForm({
   settings,
   avatarService,
+  voiceProvider = "gemini",
 }: {
   settings: InterviewerSettings;
   /** "off" = no LiveAvatar key, "sandbox" = test face only, "live" = full library. */
   avatarService: "off" | "sandbox" | "live";
+  /** Active realtime stack from INTERVIEW_VOICE_PROVIDER. */
+  voiceProvider?: "gemini" | "openai";
 }) {
   const [state, action, pending] = useActionState(saveInterviewer, EMPTY_FORM);
   useSavedToast(state, "Intervieweur enregistré");
@@ -150,11 +154,19 @@ export function InterviewerForm({
 
   const [video, setVideo] = useState(settings.video_enabled);
   const [personaName, setPersonaName] = useState(settings.persona_name);
-  const [voice, setVoice] = useState(settings.voice);
+  const catalog = voiceProvider === "openai" ? OPENAI_VOICES : VOICES;
+  const defaultVoice = voiceProvider === "openai" ? "coral" : settings.voice;
+  const [voice, setVoice] = useState(() => {
+    if (voiceProvider === "openai") {
+      const lower = settings.voice.toLowerCase();
+      return OPENAI_VOICES.some((v) => v.id === lower) ? lower : "coral";
+    }
+    return settings.voice;
+  });
   const [avatar, setAvatar] = useState<Pick<AvatarOption, "id" | "name" | "preview_url"> | null>(
     settings.avatar_id ? { id: settings.avatar_id, name: settings.avatar_name ?? "", preview_url: settings.avatar_preview_url } : null,
   );
-  const knownVoice = VOICES.some((v) => v.id === voice);
+  const knownVoice = catalog.some((v) => v.id === voice) || VOICES.some((v) => v.id === voice);
 
   return (
     <form action={action}>
@@ -174,24 +186,38 @@ export function InterviewerForm({
             {errors.persona_name ? <FieldError>{errors.persona_name}</FieldError> : <FieldDescription>Il se présente toujours comme une IA.</FieldDescription>}
           </Field>
           <Field data-invalid={Boolean(errors.voice)}>
-            <FieldLabel htmlFor="voice">Voix</FieldLabel>
+            <FieldLabel htmlFor="voice">Voix {voiceProvider === "openai" ? "OpenAI" : "Gemini"}</FieldLabel>
             <div className="flex gap-2">
-              <NativeSelect id="voice" name="voice" value={voice} onChange={(e) => setVoice(e.target.value)} className="w-full min-w-0 flex-1">
+              <NativeSelect
+                id="voice"
+                name="voice"
+                value={catalog.some((v) => v.id === voice) ? voice : defaultVoice}
+                onChange={(e) => setVoice(e.target.value)}
+                className="w-full min-w-0 flex-1"
+              >
                 {!knownVoice && <NativeSelectOption value={voice}>{voice}</NativeSelectOption>}
                 <NativeSelectOptGroup label="Voix féminines">
-                  {VOICES.filter((v) => v.gender === "f").map((v) => (
+                  {catalog.filter((v) => v.gender === "f").map((v) => (
                     <NativeSelectOption key={v.id} value={v.id}>{`${v.id} · ${v.tone}`}</NativeSelectOption>
                   ))}
                 </NativeSelectOptGroup>
                 <NativeSelectOptGroup label="Voix masculines">
-                  {VOICES.filter((v) => v.gender === "m").map((v) => (
+                  {catalog.filter((v) => v.gender === "m").map((v) => (
                     <NativeSelectOption key={v.id} value={v.id}>{`${v.id} · ${v.tone}`}</NativeSelectOption>
                   ))}
                 </NativeSelectOptGroup>
               </NativeSelect>
               <VoicePreviewButton voice={voice} personaName={personaName} />
             </div>
-            {errors.voice ? <FieldError>{errors.voice}</FieldError> : <FieldDescription>Voix en temps réel, en français. Choisissez-la en accord avec le visage.</FieldDescription>}
+            {errors.voice ? (
+              <FieldError>{errors.voice}</FieldError>
+            ) : (
+              <FieldDescription>
+                {voiceProvider === "openai"
+                  ? "Voix OpenAI Realtime (local). Enregistrez puis lancez un entretien pour l’entendre."
+                  : "Voix Gemini Live en temps réel. Choisissez-la en accord avec le visage."}
+              </FieldDescription>
+            )}
           </Field>
         </div>
 

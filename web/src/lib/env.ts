@@ -27,6 +27,17 @@ export const env = {
   geminiModel: () => read("GEMINI_LIVE_MODEL") ?? "gemini-4-live",
   geminiVoice: () => read("GEMINI_VOICE") ?? "Kore",
 
+  // --- Voice: OpenAI Realtime (local / test only; Gemini remains default + production fallback) ---
+  openaiApiKey: () => read("OPENAI_API_KEY"),
+  /**
+   * Which realtime voice stack to try first on `/live`.
+   * `openai` = gpt-realtime-2.1-mini (dev only). Anything else = Gemini Live.
+   */
+  interviewVoiceProvider: () => {
+    const v = (read("INTERVIEW_VOICE_PROVIDER") ?? "gemini").toLowerCase();
+    return v === "openai" || v === "openai-realtime" ? "openai" : "gemini";
+  },
+
   // --- Face: LiveAvatar (photoreal video, lip-synced on the Gemini audio) ---
   liveAvatarApiKey: () => read("LIVEAVATAR_API_KEY", "liveavatar"),
   liveAvatarAvatarId: () => read("LIVEAVATAR_AVATAR_ID"),
@@ -43,6 +54,22 @@ export const env = {
     const n = Number(read("LIVEAVATAR_MAX_SESSION_SECONDS"));
     return Number.isFinite(n) && n >= 60 ? Math.floor(n) : undefined;
   },
+
+  // --- Voice: ElevenLabs Realtime (Lab only) ---
+  elevenLabsApiKey: () => read("ELEVENLABS_API_KEY"),
+  /** Optional override; Lab picker usually supplies the voice id. */
+  elevenLabsVoiceId: () => read("ELEVENLABS_VOICE_ID"),
+
+  // --- Face / CVI: Tavus (experimental Fideliance lab only) ---
+  tavusApiKey: () => read("TAVUS_API_KEY"),
+  /** Master switch for Tavus lab routes (default on when key present, off in production). */
+  tavusExperimental: () => flag("TAVUS_EXPERIMENTAL", !isProduction() && Boolean(read("TAVUS_API_KEY"))),
+  /** Explicit opt-in if someone enables Tavus on a production deploy (default false). */
+  tavusAllowProduction: () => flag("TAVUS_ALLOW_PRODUCTION", false),
+  tavusFullPalId: () => read("TAVUS_FULL_PAL_ID"),
+  tavusEchoPalId: () => read("TAVUS_ECHO_PAL_ID"),
+  /** Default stock face when lab cookie has none. */
+  tavusDefaultFaceId: () => read("TAVUS_DEFAULT_FACE_ID") ?? "r4b03c679d42",
 
   // --- Data ---
   /** Default true. Set USE_MOCK_DB=false with DATABASE_URL (private PG) or Supabase credentials. */

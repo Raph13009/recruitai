@@ -2,6 +2,7 @@ import { GoogleGenAI, type LiveConnectConfig, type LiveServerMessage, type Sessi
 import { MicCapture, type AudioSink, type PcmPlayer } from "@/lib/client/audio";
 import type { AvatarHandle } from "@/lib/client/avatar";
 import { postJson, type EngineHandlers, type InterviewEngine, type Role } from "@/lib/client/engine";
+import { sessionApi } from "@/lib/client/session-api";
 import type { InterviewProgress } from "@/lib/interview/progress";
 
 export interface LiveTokenInfo {
@@ -379,7 +380,7 @@ export class GeminiEngine implements InterviewEngine {
   private emitTurn(role: Role, text: string) {
     this.handlers.onTurn(role, text);
     this.saveQueue = this.saveQueue.then(() =>
-      postJson(`/api/sessions/${this.sessionToken}/transcript`, { turns: [{ role, text: text.slice(0, 2000) }] }).catch(
+      postJson(sessionApi(this.sessionToken, "transcript"), { turns: [{ role, text: text.slice(0, 2000) }] }).catch(
         () => undefined,
       ),
     );
@@ -390,7 +391,7 @@ export class GeminiEngine implements InterviewEngine {
     for (const call of calls ?? []) {
       let output = "Impossible d'enregistrer cette information pour le moment.";
       try {
-        const res = await fetch(`/api/sessions/${this.sessionToken}/memory`, {
+        const res = await fetch(sessionApi(this.sessionToken, "memory"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name: call.name, args: call.args ?? {} }),

@@ -23,5 +23,20 @@ export const VOICES: VoiceOption[] = [
   { id: "Fenrir", gender: "m", tone: "Dynamique" },
 ];
 
-export const voiceGender = (voice: string): VoiceGender | null =>
-  VOICES.find((v) => v.id === voice)?.gender ?? null;
+export const voiceGender = (voice: string): VoiceGender | null => {
+  const gemini = VOICES.find((v) => v.id === voice)?.gender;
+  if (gemini) return gemini;
+  // OpenAI Realtime ids are lowercase (coral, ash, …).
+  const lower = voice.toLowerCase();
+  const openai: Record<string, VoiceGender> = {
+    coral: "f",
+    shimmer: "f",
+    verse: "f",
+    ballad: "f",
+    alloy: "m",
+    ash: "m",
+    echo: "m",
+    sage: "m",
+  };
+  return openai[lower] ?? null;
+};

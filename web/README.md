@@ -17,7 +17,7 @@ Sans aucune clé, tout fonctionne en **mode démo** : l’intervieweuse suit un 
 - `/login` : bouton « compte de démonstration » (agence fictive avec des entretiens d’exemple)
 - `/signup` : créer sa propre agence
 
-Pour la vraie visio, copiez `.env.example` en `.env.local` :
+Secrets locaux : **un seul fichier**, `web/.env.local` (jamais `web/.env` ni un `.env` à la racine du repo). Next.js le charge automatiquement. Copiez depuis `.env.example` :
 
 | Variable | Effet |
 | --- | --- |

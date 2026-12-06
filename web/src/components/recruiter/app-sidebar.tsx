@@ -14,7 +14,7 @@ export function AppSidebar({ recruiter, ...props }: { recruiter: CurrentRecruite
         <AgencyBadge agency={recruiter.agency.name} logoUrl={recruiter.agency.branding.logo_url} />
       </SidebarHeader>
       <SidebarContent>
-        <NavMain />
+        <NavMain isOwner={recruiter.role === "owner"} />
         <NavSecondary className="mt-auto" />
       </SidebarContent>
       <SidebarFooter>

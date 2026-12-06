@@ -1,4 +1,5 @@
 import { env, requireEnv } from "@/lib/env";
+import { SANDBOX_AVATAR } from "@/lib/liveavatar/sandbox";
 
 // LiveAvatar (HeyGen) gives the interviewer a photoreal face. We use LITE mode without a connector:
 // LiveAvatar only renders the video; the browser streams the Gemini Live audio to it and the avatar
@@ -6,8 +7,7 @@ import { env, requireEnv } from "@/lib/env";
 // Docs: https://docs.liveavatar.com/docs/lite-mode/overview
 
 const API_URL = "https://api.liveavatar.com";
-// The sandbox only supports the "Wayne" avatar and ends sessions after about one minute.
-export const SANDBOX_AVATAR = { id: "dd73ea75-1218-4ef3-92ce-606d5f7fbc0a", name: "Wayne" } as const;
+export { SANDBOX_AVATAR };
 
 export interface AvatarSessionInfo {
   sessionToken: string;
