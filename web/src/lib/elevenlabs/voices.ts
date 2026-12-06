@@ -7,7 +7,8 @@ export const LAB_ELEVENLABS_VOICES = [
     tone: "professionnelle, claire",
   },
   {
-    id: "hpp4J3VqNfWAUOO0d1kS",
+    // Workspace voice_id (not the slug "bella" — Realtime rejects that name).
+    id: "hpp4J3VqNfWAUOO0d1Us",
     name: "Bella",
     gender: "f" as const,
     tone: "chaleureuse, dynamique",
@@ -35,7 +36,14 @@ export const LAB_ELEVENLABS_VOICES = [
 
 export type LabElevenLabsVoiceId = (typeof LAB_ELEVENLABS_VOICES)[number]["id"];
 
+/** Old Lab typo for Bella — remap so saved prefs still mint. */
+const VOICE_ID_ALIASES: Record<string, string> = {
+  hpp4J3VqNfWAUOO0d1kS: "hpp4J3VqNfWAUOO0d1Us",
+};
+
 export function resolveLabElevenLabsVoice(voiceId: string | null | undefined): string {
-  if (voiceId && LAB_ELEVENLABS_VOICES.some((v) => v.id === voiceId)) return voiceId;
+  const raw = (voiceId ?? "").trim();
+  const id = VOICE_ID_ALIASES[raw] ?? raw;
+  if (id && LAB_ELEVENLABS_VOICES.some((v) => v.id === id)) return id;
   return LAB_ELEVENLABS_VOICES[0].id;
 }

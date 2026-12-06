@@ -30,7 +30,9 @@ export async function createElevenLabsRealtimeSession(input: {
     "- Tu parles uniquement en français de France (métropolitain), jamais en anglais.\n" +
     "- Conversation fluide et humaine : une idée = une phrase complète, puis tu attends.\n" +
     "- Ne te coupe jamais au milieu d'une phrase. Ne redémarre pas avec « D'accord » / « Oui » si tu viens déjà de parler.\n" +
-    "- Une seule question à la fois. Pas de double démarrage, pas de redite.";
+    "- Une seule question à la fois. Pas de double démarrage, pas de redite.\n" +
+    "- Ne reformule jamais une question déjà posée dans le même entretien : si c'est répondu, passe à l'objectif suivant.\n" +
+    "- Dispo / date de début : une réponse courte (« tout de suite », un jour) suffit — ne redemande pas la date derrière.";
 
   // Low eagerness: wait for a real end of turn (less mid-sentence self-cuts with avatar echo).
   const turnDetection = { type: "semantic_vad" as const, eagerness: "low" as const };

@@ -6,6 +6,9 @@ import { sessionApi } from "@/lib/client/session-api";
 import { resamplePcm16Base64 } from "@/lib/client/pcm-resample";
 import type { InterviewProgress } from "@/lib/interview/progress";
 
+/** Short tail after Daily goes quiet before accepting candidate audio. */
+const POST_AGENT_MIC_GUARD_MS = 400;
+
 export type OpenAiRealtimeInfo = {
   provider: "openai-realtime";
   model: string;
@@ -17,7 +20,7 @@ export type OpenAiRealtimeInfo = {
 
 const VOICE_LEVEL = 0.035;
 const VOICE_HANG_MS = 500;
-const MAX_AGENT_HOLD_MS = 12_000;
+const MAX_AGENT_HOLD_MS = 45_000;
 const OPENAI_INPUT_RATE = 24_000;
 
 type RealtimeEvent = {
@@ -93,6 +96,7 @@ export class OpenAiRealtimeEngine implements InterviewEngine {
 
   useAvatar(avatar: AvatarHandle | TavusEchoAvatar) {
     this.avatar = avatar;
+    // Tavus Echo plays Daily A/V (lip-sync). Mic stays gated via sink.isPlaying duration.
     this.sink = avatar;
     this.handlers.onVideo(true);
   }
@@ -337,7 +341,11 @@ export class OpenAiRealtimeEngine implements InterviewEngine {
   private holdMic() {
     if (this.releaseTimer) clearTimeout(this.releaseTimer);
     this.releaseTimer = null;
-    if (!this.agentTalking) this.holdSince = performance.now();
+    if (!this.agentTalking) {
+      this.holdSince = performance.now();
+      // Drop any avatar bleed already sitting in the Realtime input buffer.
+      this.send({ type: "input_audio_buffer.clear" });
+    }
     this.agentTalking = true;
   }
 
@@ -345,12 +353,22 @@ export class OpenAiRealtimeEngine implements InterviewEngine {
     if (this.releaseTimer) clearTimeout(this.releaseTimer);
     const check = () => {
       this.releaseTimer = null;
-      if (this.closing || this.generating) return;
-      if (this.sink.isPlaying) {
+      if (this.closing) return;
+      // A follow-up response.create may still be starting — wait, don't abort the release chain.
+      if (this.generating || this.sink.isPlaying) {
         this.releaseTimer = setTimeout(check, 150);
         return;
       }
-      this.forceReleaseMic();
+      // Brief guard for room echo, then reopen mic so the candidate can be heard.
+      this.releaseTimer = setTimeout(() => {
+        this.releaseTimer = null;
+        if (this.closing || this.generating || this.sink.isPlaying) {
+          if (!this.closing) this.releaseTimer = setTimeout(check, 150);
+          return;
+        }
+        this.forceReleaseMic();
+        this.send({ type: "input_audio_buffer.clear" });
+      }, POST_AGENT_MIC_GUARD_MS);
     };
     check();
   }
@@ -379,7 +397,13 @@ export class OpenAiRealtimeEngine implements InterviewEngine {
       this.agentSpeaking = speaking;
       this.handlers.onAgentSpeaking(speaking);
     }
-    if (this.agentTalking && this.holdSince && performance.now() - this.holdSince > MAX_AGENT_HOLD_MS) {
+    // Safety valve only when playback already ended — never open the mic while the avatar still speaks.
+    if (
+      this.agentTalking &&
+      this.holdSince &&
+      performance.now() - this.holdSince > MAX_AGENT_HOLD_MS &&
+      !this.sink.isPlaying
+    ) {
       this.generating = false;
       this.forceReleaseMic();
     }
@@ -431,14 +455,11 @@ export class OpenAiRealtimeEngine implements InterviewEngine {
     }
 
     if (msg.type === "input_audio_buffer.speech_started") {
-      // While the interviewer is still speaking, ignore barge-in. Avatar playback (Tavus Echo /
-      // LiveAvatar) often bleeds into the mic and would otherwise cut the AI mid-sentence
-      // ("D'accord…" then a new phrase). Real candidate turns arrive after agent audio ends.
-      if (this.generating || this.agentTalking || this.agentSpeaking) return;
-      this.cancelActiveResponse();
-      this.sink.interrupt();
-      this.flush("agent");
-      this.forceReleaseMic();
+      // Interview style (same as Gemini): never barge-in / interrupt the interviewer.
+      // Avatar echo into the mic used to cancel + conversation.interrupt mid-sentence.
+      if (this.generating || this.agentTalking || this.agentSpeaking || this.sink.isPlaying) {
+        this.send({ type: "input_audio_buffer.clear" });
+      }
       return;
     }
 
@@ -521,7 +542,6 @@ export class OpenAiRealtimeEngine implements InterviewEngine {
     if (msg.type === "response.done" || msg.type === "response.cancelled") {
       this.sink.endTurn();
       this.flush();
-      this.releaseMicWhenSilent();
       const usage = msg.response?.usage;
       if (usage && msg.type === "response.done") {
         void postJson(sessionApi(this.sessionToken, "openai-metrics"), {
@@ -534,7 +554,9 @@ export class OpenAiRealtimeEngine implements InterviewEngine {
           })
           .catch(() => undefined);
       }
+      // Clear generating before mic release — otherwise releaseMicWhenSilent no-ops forever.
       this.onResponseFinished();
+      this.releaseMicWhenSilent();
       if (this.endRequested) this.fireEnd();
     }
   }
