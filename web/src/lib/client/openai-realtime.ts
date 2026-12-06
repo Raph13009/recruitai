@@ -402,7 +402,13 @@ export class OpenAiRealtimeEngine implements InterviewEngine {
 
   private isBenignOverlapError(message: string | undefined): boolean {
     if (!message) return false;
-    return /active response in progress/i.test(message) || /response_cancel_not_active/i.test(message);
+    // OpenAI / ElevenLabs race: cancel when nothing is active, or create while one runs.
+    return (
+      /active response in progress/i.test(message) ||
+      /response_cancel_not_active/i.test(message) ||
+      /no active response/i.test(message) ||
+      /cancellation failed/i.test(message)
+    );
   }
 
   private async onEvent(msg: RealtimeEvent) {
@@ -410,10 +416,10 @@ export class OpenAiRealtimeEngine implements InterviewEngine {
       const message = msg.error?.message ?? "Erreur OpenAI Realtime.";
       // Overlap races are recoverable — never kill the interview for them.
       if (this.isBenignOverlapError(message)) {
-        this.responseActive = true;
+        this.responseActive = false;
+        this.generating = false;
         return;
       }
-      if (/cancel/i.test(message) && /not active/i.test(message)) return;
       this.fail(message);
       return;
     }
