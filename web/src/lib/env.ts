@@ -60,6 +60,20 @@ export const env = {
   /** Optional override; Lab picker usually supplies the voice id. */
   elevenLabsVoiceId: () => read("ELEVENLABS_VOICE_ID"),
 
+  // --- Voice: Pipecat baseline bot (Lab only, audio-only) ---
+  /** Local Pipecat runner URL (`cd bot && uv run bot.py`). */
+  pipecatBotUrl: () => read("PIPECAT_BOT_URL") ?? "http://127.0.0.1:7860",
+  /**
+   * Lab picker flag. Keys for Deepgram/Cartesia live in `bot/.env`.
+   * Default on in local/dev so the two Pipecat modes appear; set PIPECAT_READY=false to hide.
+   */
+  pipecatReady: () => flag("PIPECAT_READY", !isProduction()),
+  /**
+   * Deepgram available for Lab STT. Key itself lives in `bot/.env`;
+   * set `PIPECAT_DEEPGRAM=true` (or mirror `DEEPGRAM_API_KEY`) in web/.env.local for the picker.
+   */
+  pipecatDeepgram: () => flag("PIPECAT_DEEPGRAM", Boolean(read("DEEPGRAM_API_KEY"))),
+
   // --- Face / CVI: Tavus (experimental Fideliance lab only) ---
   tavusApiKey: () => read("TAVUS_API_KEY"),
   /** Master switch for Tavus lab routes (default on when key present, off in production). */

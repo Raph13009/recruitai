@@ -1,0 +1,21 @@
+[project]
+name = "recruitai-pipecat"
+version = "0.1.0"
+description = "RecruitAI Pipecat baseline voice engine (official quickstart fork)"
+# onnxruntime, a pipecat-ai dependency, has no Python 3.15 wheels yet.
+requires-python = ">=3.11,<3.15"
+dependencies = [
+    "pipecat-ai[cartesia,daily,deepgram,elevenlabs,openai,runner,silero,webrtc]==1.18.0",
+    "pipecatcloud",
+]
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.404,<2",
+    "ruff>=0.12.11,<1",
+]
+
+[tool.ruff]
+line-length = 100
+[tool.ruff.lint]
+select = ["I", "UP"]

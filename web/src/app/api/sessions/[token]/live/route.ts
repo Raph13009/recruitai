@@ -1,4 +1,3 @@
-import { cookies } from "next/headers";
 import { z } from "zod";
 import { fail, handleError, readJson } from "@/lib/api";
 import { getSessionContext, markStarted } from "@/lib/db";
@@ -7,22 +6,16 @@ import { createLiveToken } from "@/lib/gemini/token";
 import { plannedExperience } from "@/lib/interview/experience";
 import { voiceGender } from "@/lib/interview/voices";
 import { createAvatarSessionToken, type AvatarSessionInfo } from "@/lib/liveavatar/client";
-import { createElevenLabsRealtimeSession } from "@/lib/elevenlabs/realtime-session";
 import { createOpenAiRealtimeSession } from "@/lib/openai/realtime-session";
-import { LAB_COOKIE, parseLabPreference, type LabPreference } from "@/lib/tavus/lab";
-import { createTavusInterviewSession } from "@/lib/tavus/session";
 
 const MAX_RECONNECTS = 3;
 
 const bodySchema = z.object({ video: z.boolean().optional() });
 
-async function readLab(): Promise<LabPreference | null> {
-  // Lab cookie is for local / test hosts. Production stays on agency defaults unless explicitly allowed.
-  if (env.isProduction() && !env.tavusAllowProduction()) return null;
-  const jar = await cookies();
-  return parseLabPreference(jar.get(LAB_COOKIE)?.value);
-}
-
+/**
+ * Candidate interview live mint. Lab stacks live only under `/api/lab/*`
+ * and must not override agency interviewer settings here.
+ */
 export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token]/live">) {
   const { token } = await ctx.params;
   const found = await getSessionContext(token);
@@ -48,89 +41,39 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
   const interviewer = agency.interviewer;
   const persona = interviewer.persona_name;
   const planned = plannedExperience(interviewer);
-  const lab = await readLab();
 
   if (planned.engine === "demo") {
     await markStarted(token, "audio", "demo");
     return Response.json({ engine: "demo", persona, masculineVoice: voiceGender(interviewer.voice) === "m" });
   }
 
-  const voice = lab?.voiceId || interviewer.voice || env.geminiVoice();
+  const voice = interviewer.voice || env.geminiVoice();
   const freshAttempt = session.status === "completed";
   const resumed = !freshAttempt && session.live_starts > 0 && session.engine === "gemini";
 
-  // --- Experimental Tavus Full Pipeline ---
-  if (lab?.engine === "tavus_full" && env.tavusApiKey() && env.tavusExperimental()) {
-    try {
-      const tavus = await createTavusInterviewSession({
-        mode: "full",
-        job: brief,
-        persona,
-        faceId: lab.avatarId ?? lab.faceId,
-        resume: resumed ? session.memory : undefined,
-      });
-      await markStarted(token, "avatar", "gemini");
-      return Response.json({
-        engine: "tavus_full",
-        persona,
-        resumed,
-        tavus,
-        notice: null,
-      });
-    } catch (err) {
-      console.error("[live] tavus_full failed, falling back", err);
-    }
-  }
-
   let avatar: AvatarSessionInfo | null = null;
   let notice: string | null = null;
-  let tavusEcho: Awaited<ReturnType<typeof createTavusInterviewSession>> | null = null;
+  const wantVideo = body.data.video !== false && planned.video;
 
-  const wantVideo = body.data.video !== false && lab?.avatarProvider !== "none";
-  const wantTavusEcho =
-    lab?.engine === "openai_tavus_echo" &&
-    Boolean(env.tavusApiKey()) &&
-    Boolean(env.openaiApiKey()) &&
-    env.tavusExperimental();
-
-  if (wantTavusEcho && wantVideo) {
+  if (wantVideo) {
     try {
-      tavusEcho = await createTavusInterviewSession({
-        mode: "echo",
-        job: brief,
-        persona,
-        faceId: lab?.avatarId ?? lab?.faceId,
-        resume: resumed ? session.memory : undefined,
-      });
-    } catch (err) {
-      notice = "Avatar Tavus Echo indisponible. Tentative avec LiveAvatar.";
-      console.error("[live] tavus echo failed", err);
-    }
-  }
-
-  const wantLiveAvatar =
-    !tavusEcho &&
-    wantVideo &&
-    (lab?.avatarProvider === "liveavatar" || (!lab && planned.video));
-
-  if (wantLiveAvatar) {
-    try {
-      const avatarId = lab?.avatarProvider === "liveavatar" ? lab.avatarId : interviewer.avatar_id;
-      avatar = await createAvatarSessionToken({ avatarId });
+      avatar = await createAvatarSessionToken({ avatarId: interviewer.avatar_id });
     } catch {
-      notice = notice ?? "L'avatar vidéo n'est pas disponible pour le moment. L'entretien continue en audio.";
+      notice = "L'avatar vidéo n'est pas disponible pour le moment. L'entretien continue en audio.";
     }
   }
 
-  const wantElevenLabs =
-    Boolean(env.elevenLabsApiKey()) && lab?.voiceProvider === "elevenlabs";
+  const wantOpenAi =
+    Boolean(env.openaiApiKey()) &&
+    !env.isProduction() &&
+    env.interviewVoiceProvider() === "openai";
 
-  if (wantElevenLabs && lab) {
+  if (wantOpenAi) {
     try {
-      const openai = await createElevenLabsRealtimeSession({
+      const openai = await createOpenAiRealtimeSession({
         job: brief,
         persona,
-        voice: lab.voiceId || env.elevenLabsVoiceId() || voice,
+        voice,
         resume: resumed ? session.memory : undefined,
       });
       await markStarted(token, avatar ? "avatar" : "audio", "gemini");
@@ -141,40 +84,6 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
         resumed,
         openai,
         avatar: avatar && { sessionToken: avatar.sessionToken, sandbox: avatar.sandbox },
-        notice: notice ?? "Lab · ElevenLabs Realtime",
-      });
-    } catch (err) {
-      notice =
-        (notice ? `${notice} ` : "") +
-        "ElevenLabs Realtime indisponible : bascule sur OpenAI / Gemini.";
-      console.error("[live] elevenlabs realtime failed, falling back", err);
-    }
-  }
-
-  const wantOpenAi =
-    Boolean(env.openaiApiKey()) &&
-    (!env.isProduction() || Boolean(lab)) &&
-    (lab
-      ? lab.voiceProvider === "openai" || lab.engine === "openai_tavus_echo"
-      : env.interviewVoiceProvider() === "openai");
-
-  if (wantOpenAi) {
-    try {
-      const openai = await createOpenAiRealtimeSession({
-        job: brief,
-        persona,
-        voice,
-        resume: resumed ? session.memory : undefined,
-      });
-      await markStarted(token, tavusEcho || avatar ? "avatar" : "audio", "gemini");
-      return Response.json({
-        engine: "openai",
-        persona,
-        voice: openai.voice,
-        resumed,
-        openai,
-        avatar: avatar && { sessionToken: avatar.sessionToken, sandbox: avatar.sandbox },
-        tavusEcho,
         notice,
       });
     } catch (err) {

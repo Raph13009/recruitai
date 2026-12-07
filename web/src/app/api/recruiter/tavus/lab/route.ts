@@ -2,24 +2,23 @@ import { z } from "zod";
 import { fail, readJson, recruiterOr401 } from "@/lib/api";
 import { canManageAgency } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
+import { findLabPipecatVoice, normalizeLabSttProvider } from "@/lib/pipecat/voices";
 import {
-  deriveLabEngine,
+  engineFromPromptMode,
   LAB_COOKIE,
   LAB_ENGINES,
   parseLabPreference,
-  type LabAvatarProvider,
   type LabPreference,
-  type LabVoiceProvider,
+  type LabPromptMode,
 } from "@/lib/tavus/lab";
 
 const bodySchema = z.object({
-  voiceProvider: z.enum(["openai", "gemini", "elevenlabs", "tavus"]),
+  promptMode: z.enum(["reference", "recruitai-v1"]).optional(),
+  sttProvider: z.enum(["openai", "deepgram"]).optional(),
+  voiceProvider: z.enum(["openai", "elevenlabs"]),
   voiceId: z.string().nullable().optional(),
-  avatarProvider: z.enum(["liveavatar", "tavus", "none"]),
+  avatarProvider: z.literal("none").optional(),
   avatarId: z.string().nullable().optional(),
-  /** Legacy fields still accepted. */
-  engine: z.string().optional(),
-  faceId: z.string().nullable().optional(),
 });
 
 export async function GET(req: Request) {
@@ -31,13 +30,11 @@ export async function GET(req: Request) {
   const match = cookie.match(new RegExp(`(?:^|;\\s*)${LAB_COOKIE}=([^;]+)`));
   const pref = parseLabPreference(match ? decodeURIComponent(match[1]) : null);
   return Response.json({
-    enabled: !env.isProduction() || env.tavusAllowProduction() || env.tavusExperimental(),
-    tavus: Boolean(env.tavusApiKey()) && env.tavusExperimental(),
+    enabled: true,
+    pipecat: env.pipecatReady(),
     openai: Boolean(env.openaiApiKey()),
-    gemini: Boolean(env.geminiApiKey()),
     elevenlabs: Boolean(env.elevenLabsApiKey()),
-    liveavatar: Boolean(env.liveAvatarApiKey()),
-    liveavatarSandbox: env.liveAvatarSandbox(),
+    deepgram: env.pipecatDeepgram(),
     engines: LAB_ENGINES,
     preference: pref,
   });
@@ -51,31 +48,33 @@ export async function POST(req: Request) {
   const parsed = await readJson(req, bodySchema);
   if ("error" in parsed) return parsed.error;
 
-  const voiceProvider = parsed.data.voiceProvider as LabVoiceProvider;
-  const avatarProvider = parsed.data.avatarProvider as LabAvatarProvider;
-  const avatarId = parsed.data.avatarId ?? parsed.data.faceId ?? null;
-  const engine = deriveLabEngine({ voiceProvider, avatarProvider });
+  if (!env.pipecatReady()) return fail("Pipecat Lab désactivé (PIPECAT_READY).", 503);
 
-  if ((engine === "tavus_full" || engine === "openai_tavus_echo") && !env.tavusApiKey()) {
-    return fail("TAVUS_API_KEY manquant pour ce choix.", 503);
+  const voice = findLabPipecatVoice(parsed.data.voiceId);
+  if (voice.ttsProvider !== parsed.data.voiceProvider) {
+    return fail("Voix / fournisseur TTS incohérents.", 400);
   }
-  if ((voiceProvider === "openai" || engine === "openai_tavus_echo") && !env.openaiApiKey()) {
-    return fail("OPENAI_API_KEY manquant pour ce choix.", 503);
+  if (voice.ttsProvider === "openai" && !env.openaiApiKey()) {
+    return fail("OPENAI_API_KEY manquant.", 503);
   }
-  if (voiceProvider === "gemini" && !env.geminiApiKey()) {
-    return fail("GEMINI_API_KEY manquant pour ce choix.", 503);
-  }
-  if (voiceProvider === "elevenlabs" && !env.elevenLabsApiKey()) {
-    return fail("ELEVENLABS_API_KEY manquant pour ce choix.", 503);
+  if (voice.ttsProvider === "elevenlabs" && !env.elevenLabsApiKey()) {
+    return fail("ELEVENLABS_API_KEY manquant.", 503);
   }
 
+  const sttProvider = normalizeLabSttProvider(parsed.data.sttProvider);
+  if (sttProvider === "deepgram" && !env.pipecatDeepgram()) {
+    return fail("Deepgram STT désactivé (PIPECAT_DEEPGRAM).", 503);
+  }
+
+  const promptMode = (parsed.data.promptMode ?? "recruitai-v1") as LabPromptMode;
   const pref: LabPreference = {
-    engine,
-    voiceProvider,
-    voiceId: parsed.data.voiceId ?? null,
-    avatarProvider,
-    avatarId,
-    faceId: avatarProvider === "tavus" ? avatarId : null,
+    engine: engineFromPromptMode(promptMode),
+    sttProvider,
+    voiceProvider: voice.ttsProvider,
+    voiceId: voice.id,
+    avatarProvider: "none",
+    avatarId: null,
+    faceId: null,
     at: new Date().toISOString(),
   };
   const value = encodeURIComponent(JSON.stringify(pref));

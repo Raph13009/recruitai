@@ -4,12 +4,14 @@ import { DemoVoiceEngine } from "@/lib/client/demo-voice";
 import { postJson, type EngineHandlers, type InterviewEngine } from "@/lib/client/engine";
 import { GeminiEngine, type LiveTokenInfo } from "@/lib/client/gemini-live";
 import { OpenAiRealtimeEngine, type OpenAiRealtimeInfo } from "@/lib/client/openai-realtime";
+import { PipecatEngine } from "@/lib/client/pipecat";
 import { sessionApi } from "@/lib/client/session-api";
 import { TavusEchoAvatar, type TavusEchoInfo } from "@/lib/client/tavus-echo";
 import { TavusFullEngine, type TavusFullInfo } from "@/lib/client/tavus-full";
 import { primeSpeechSynthesis } from "@/lib/client/media-unlock";
+import type { PipecatSessionInfo } from "@/lib/pipecat/session";
 interface LiveResponse {
-  engine: "gemini" | "openai" | "demo" | "tavus_full";
+  engine: "gemini" | "openai" | "demo" | "tavus_full" | "pipecat";
   persona: string;
   masculineVoice?: boolean;
   resumed?: boolean;
@@ -17,6 +19,7 @@ interface LiveResponse {
   openai?: OpenAiRealtimeInfo;
   tavus?: TavusFullInfo;
   tavusEcho?: TavusEchoInfo | null;
+  pipecat?: PipecatSessionInfo;
   avatar?: { sessionToken: string; sandbox: boolean } | null;
   notice?: string | null;
 }
@@ -125,6 +128,25 @@ export async function startInterview(opts: StartOptions): Promise<StartedIntervi
       throw err instanceof Error
         ? err
         : new Error("Impossible de démarrer Tavus Full Pipeline.");
+    }
+    return opening(engine);
+  }
+
+  if (info.engine === "pipecat" && info.pipecat) {
+    speaker.close();
+    if (info.notice) opts.handlers.onNotice(info.notice);
+    const engine = new PipecatEngine(opts.token, opts.handlers);
+    try {
+      await engine.connect(info.pipecat, { micEnabled: opts.micEnabled });
+      opts.micStream?.getTracks().forEach((t) => t.stop());
+    } catch (err) {
+      engine.close();
+      opts.micStream?.getTracks().forEach((t) => t.stop());
+      throw err instanceof Error
+        ? err
+        : new Error(
+            "Impossible de démarrer Pipecat. Vérifie que le bot tourne (`cd bot && uv run bot.py`).",
+          );
     }
     return opening(engine);
   }

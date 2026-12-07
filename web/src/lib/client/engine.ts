@@ -4,6 +4,7 @@ import type { InterviewProgress } from "@/lib/interview/progress";
 // - "gemini": Gemini Live in the browser, optionally with the video avatar;
 // - "openai": OpenAI Realtime (local / test), LiveAvatar or Tavus Echo PCM path;
 // - "tavus": Tavus Full Pipeline (Daily room owns STT/LLM/TTS/Face);
+// - "pipecat": official Pipecat cascade (Deepgram/OpenAI/Cartesia) via SmallWebRTC;
 // - "demo": scripted interviewer with the browser's own speech services (no API key).
 
 export type Role = "agent" | "candidate";
@@ -28,7 +29,7 @@ export interface EngineHandlers {
 }
 
 export interface InterviewEngine {
-  readonly kind: "gemini" | "openai" | "demo" | "tavus";
+  readonly kind: "gemini" | "openai" | "demo" | "tavus" | "pipecat";
   /** True while the video avatar is the one speaking. */
   readonly video: boolean;
   /**

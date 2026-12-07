@@ -1,6 +1,5 @@
-import { LAB_ELEVENLABS_VOICES } from "@/lib/elevenlabs/voices";
 import { toJobBrief, type JobBrief } from "@/lib/job";
-import { SANDBOX_AVATAR } from "@/lib/liveavatar/sandbox";
+import { findLabPipecatVoice } from "@/lib/pipecat/voices";
 import type { LabPreference } from "@/lib/tavus/lab";
 
 /** Token used by client engines for lab API paths (`/api/lab/...`). Never a DB session. */
@@ -24,18 +23,7 @@ export function labJobBrief(): JobBrief {
   });
 }
 
-/** Persona for the Lab = voice / avatar name, never agency Settings. */
+/** Persona for the Lab = selected voice name. */
 export function labPersona(pref: LabPreference): string {
-  if (pref.voiceProvider === "elevenlabs" && pref.voiceId) {
-    const v = LAB_ELEVENLABS_VOICES.find((x) => x.id === pref.voiceId);
-    if (v) return v.name;
-  }
-  if (pref.voiceProvider === "openai" && pref.voiceId) {
-    return pref.voiceId.charAt(0).toUpperCase() + pref.voiceId.slice(1);
-  }
-  if (pref.voiceProvider === "gemini" && pref.voiceId) return pref.voiceId;
-  if (pref.avatarProvider === "liveavatar") return SANDBOX_AVATAR.name;
-  if (pref.avatarProvider === "tavus" && pref.avatarId) return "Face Tavus";
-  if (pref.voiceProvider === "tavus") return "Tavus";
-  return "Camille";
+  return findLabPipecatVoice(pref.voiceId).name;
 }

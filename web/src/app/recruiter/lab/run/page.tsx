@@ -26,7 +26,7 @@ async function LabRunBody() {
   if (!pref) {
     return (
       <div className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
-        <p className="text-sm text-muted-foreground">Aucun test Lab en cours. Choisis d’abord une voix et un avatar.</p>
+        <p className="text-sm text-muted-foreground">Aucun test Lab en cours. Choisis d’abord un mode et une voix.</p>
         <Button asChild>
           <Link href="/recruiter/lab">Ouvrir le Lab</Link>
         </Button>

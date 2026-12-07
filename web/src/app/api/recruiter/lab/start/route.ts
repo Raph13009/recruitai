@@ -4,18 +4,20 @@ import { fail, readJson, recruiterOr401 } from "@/lib/api";
 import { canManageAgency } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
 import { labPersona } from "@/lib/lab/config";
+import { findLabPipecatVoice, normalizeLabSttProvider } from "@/lib/pipecat/voices";
 import {
-  deriveLabEngine,
+  engineFromPromptMode,
   LAB_COOKIE,
-  type LabAvatarProvider,
   type LabPreference,
-  type LabVoiceProvider,
+  type LabPromptMode,
 } from "@/lib/tavus/lab";
 
 const bodySchema = z.object({
-  voiceProvider: z.enum(["openai", "gemini", "elevenlabs", "tavus"]),
+  promptMode: z.enum(["reference", "recruitai-v1"]).optional(),
+  sttProvider: z.enum(["openai", "deepgram"]).optional(),
+  voiceProvider: z.enum(["openai", "elevenlabs"]),
   voiceId: z.string().nullable().optional(),
-  avatarProvider: z.enum(["liveavatar", "tavus", "none"]),
+  avatarProvider: z.literal("none").optional(),
   avatarId: z.string().nullable().optional(),
 });
 
@@ -28,7 +30,7 @@ function originOf(h: Headers): string {
 
 /**
  * Owner lab: cookie only + link to ephemeral `/recruiter/lab/run`.
- * Creates no interview session, no candidate row, nothing persisted.
+ * Pipecat orchestration only — no avatar stacks.
  */
 export async function POST(req: Request) {
   const auth = await recruiterOr401();
@@ -38,37 +40,40 @@ export async function POST(req: Request) {
   const parsed = await readJson(req, bodySchema);
   if ("error" in parsed) return parsed.error;
 
-  const voiceProvider = parsed.data.voiceProvider as LabVoiceProvider;
-  const avatarProvider = parsed.data.avatarProvider as LabAvatarProvider;
-  const avatarId = parsed.data.avatarId ?? null;
-  const engine = deriveLabEngine({ voiceProvider, avatarProvider });
+  if (!env.pipecatReady()) {
+    return fail("Pipecat Lab désactivé (PIPECAT_READY). Lance `cd bot && uv run bot.py`.", 503);
+  }
 
-  if (
-    (engine === "tavus_full" || engine === "openai_tavus_echo" || engine === "elevenlabs_tavus_echo") &&
-    !env.tavusApiKey()
-  ) {
-    return fail("TAVUS_API_KEY manquant pour ce choix.", 503);
+  const voice = findLabPipecatVoice(parsed.data.voiceId);
+  if (voice.ttsProvider !== parsed.data.voiceProvider) {
+    return fail("Voix / fournisseur TTS incohérents.", 400);
   }
-  if ((voiceProvider === "openai" || engine === "openai_tavus_echo") && !env.openaiApiKey()) {
-    return fail("OPENAI_API_KEY manquant pour ce choix.", 503);
+  if (voice.ttsProvider === "openai" && !env.openaiApiKey()) {
+    return fail("OPENAI_API_KEY manquant.", 503);
   }
-  if (voiceProvider === "gemini" && !env.geminiApiKey()) {
-    return fail("GEMINI_API_KEY manquant pour ce choix.", 503);
+  if (voice.ttsProvider === "elevenlabs" && !env.elevenLabsApiKey()) {
+    return fail("ELEVENLABS_API_KEY manquant.", 503);
   }
-  if (voiceProvider === "elevenlabs" && !env.elevenLabsApiKey()) {
-    return fail("ELEVENLABS_API_KEY manquant pour ce choix.", 503);
+
+  const sttProvider = normalizeLabSttProvider(parsed.data.sttProvider);
+  if (sttProvider === "deepgram" && !env.pipecatDeepgram()) {
+    return fail("Deepgram STT désactivé (PIPECAT_DEEPGRAM / DEEPGRAM_API_KEY côté web).", 503);
   }
-  if (avatarProvider === "liveavatar" && !env.liveAvatarApiKey()) {
-    return fail("LIVEAVATAR_API_KEY manquant pour ce choix.", 503);
+  if (sttProvider === "openai" && !env.openaiApiKey()) {
+    return fail("OPENAI_API_KEY manquant pour STT OpenAI.", 503);
   }
+
+  const promptMode = (parsed.data.promptMode ?? "recruitai-v1") as LabPromptMode;
+  const engine = engineFromPromptMode(promptMode);
 
   const pref: LabPreference = {
     engine,
-    voiceProvider,
-    voiceId: parsed.data.voiceId ?? null,
-    avatarProvider,
-    avatarId,
-    faceId: avatarProvider === "tavus" ? avatarId : null,
+    sttProvider,
+    voiceProvider: voice.ttsProvider,
+    voiceId: voice.id,
+    avatarProvider: "none",
+    avatarId: null,
+    faceId: null,
     at: new Date().toISOString(),
   };
   const persona = labPersona(pref);

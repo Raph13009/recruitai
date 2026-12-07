@@ -2,62 +2,96 @@ import { describe, expect, it } from "vitest";
 import { deriveLabEngine, parseLabPreference } from "@/lib/tavus/lab";
 
 describe("deriveLabEngine", () => {
-  it("maps picker choices to stacks", () => {
-    expect(deriveLabEngine({ voiceProvider: "openai", avatarProvider: "liveavatar" })).toBe("openai_liveavatar");
-    expect(deriveLabEngine({ voiceProvider: "elevenlabs", avatarProvider: "liveavatar" })).toBe(
-      "elevenlabs_liveavatar",
-    );
-    expect(deriveLabEngine({ voiceProvider: "elevenlabs", avatarProvider: "tavus" })).toBe("elevenlabs_tavus_echo");
-    expect(deriveLabEngine({ voiceProvider: "gemini", avatarProvider: "liveavatar" })).toBe("gemini_liveavatar");
-    expect(deriveLabEngine({ voiceProvider: "openai", avatarProvider: "tavus" })).toBe("openai_tavus_echo");
-    expect(deriveLabEngine({ voiceProvider: "tavus", avatarProvider: "tavus" })).toBe("tavus_full");
+  it("maps prompt mode to Pipecat engines", () => {
+    expect(deriveLabEngine({ promptMode: "reference" })).toBe("pipecat_reference");
+    expect(deriveLabEngine({ promptMode: "recruitai-v1" })).toBe("pipecat_recruitai_v1");
   });
 });
 
 describe("parseLabPreference", () => {
-  it("accepts a fresh lab cookie payload", () => {
+  it("accepts a fresh Pipecat lab cookie", () => {
     const pref = parseLabPreference(
       JSON.stringify({
-        engine: "tavus_full",
-        voiceProvider: "tavus",
-        voiceId: null,
-        avatarProvider: "tavus",
-        avatarId: "r4b03c679d42",
-        faceId: "r4b03c679d42",
+        engine: "pipecat_recruitai_v1",
+        voiceProvider: "openai",
+        voiceId: "marin",
+        avatarProvider: "none",
+        avatarId: null,
+        faceId: null,
         at: new Date().toISOString(),
       }),
     );
     expect(pref).toMatchObject({
-      engine: "tavus_full",
-      voiceProvider: "tavus",
-      avatarProvider: "tavus",
-      avatarId: "r4b03c679d42",
-    });
-  });
-
-  it("upgrades legacy engine-only cookies", () => {
-    const pref = parseLabPreference(
-      JSON.stringify({
-        engine: "openai_tavus_echo",
-        faceId: "r8fbdfb197a8",
-        at: new Date().toISOString(),
-      }),
-    );
-    expect(pref).toMatchObject({
-      engine: "openai_tavus_echo",
+      engine: "pipecat_recruitai_v1",
+      sttProvider: "openai",
       voiceProvider: "openai",
-      avatarProvider: "tavus",
-      avatarId: "r8fbdfb197a8",
+      voiceId: "marin",
+      avatarProvider: "none",
     });
   });
 
-  it("rejects unknown engines and stale cookies", () => {
-    expect(parseLabPreference(JSON.stringify({ engine: "nope", at: new Date().toISOString() }))).toBeNull();
+  it("keeps Deepgram STT when set", () => {
+    const pref = parseLabPreference(
+      JSON.stringify({
+        engine: "pipecat_reference",
+        sttProvider: "deepgram",
+        voiceProvider: "openai",
+        voiceId: "ash",
+        avatarProvider: "none",
+        at: new Date().toISOString(),
+      }),
+    );
+    expect(pref).toMatchObject({
+      engine: "pipecat_reference",
+      sttProvider: "deepgram",
+      voiceId: "ash",
+    });
+  });
+
+  it("forces audio-only and remaps legacy stacks to Pipecat", () => {
+    const pref = parseLabPreference(
+      JSON.stringify({
+        engine: "openai_liveavatar",
+        voiceProvider: "openai",
+        voiceId: "coral",
+        avatarProvider: "liveavatar",
+        avatarId: "wayne",
+        at: new Date().toISOString(),
+      }),
+    );
+    expect(pref).toMatchObject({
+      engine: "pipecat_recruitai_v1",
+      sttProvider: "openai",
+      voiceProvider: "openai",
+      avatarProvider: "none",
+      avatarId: null,
+    });
+    expect(pref?.voiceId).toBeTruthy();
+  });
+
+  it("keeps ElevenLabs Raphael", () => {
+    const pref = parseLabPreference(
+      JSON.stringify({
+        engine: "pipecat_reference",
+        voiceProvider: "elevenlabs",
+        voiceId: "hM0Wfdna4EFyU9JwdQCc",
+        avatarProvider: "none",
+        at: new Date().toISOString(),
+      }),
+    );
+    expect(pref).toMatchObject({
+      engine: "pipecat_reference",
+      voiceProvider: "elevenlabs",
+      voiceId: "hM0Wfdna4EFyU9JwdQCc",
+    });
+  });
+
+  it("rejects stale cookies", () => {
     expect(
       parseLabPreference(
         JSON.stringify({
-          engine: "tavus_full",
-          faceId: "r4b03c679d42",
+          engine: "pipecat_reference",
+          voiceId: "marin",
           at: "2020-01-01T00:00:00.000Z",
         }),
       ),

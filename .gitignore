@@ -6,6 +6,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 node_modules/
+bot/.venv/
+bot/.ruff_cache/
+bot/.python-version
 recordings/
 interviews/
 tmp/
@@ -35,3 +38,7 @@ web/.data/
 *.agekey
 .secure/
 .vercel
+
+# Local Tavus/Fideliance source dumps (do not publish)
+bot/interview_config/_reference/
+.cursor/
