@@ -134,8 +134,8 @@ export function TavusLabPanel() {
               { mode: "reference" as const, title: "Reference", hint: "Prompt quickstart officiel" },
               {
                 mode: "recruitai-v1" as const,
-                title: "RecruitAI V1",
-                hint: "Instructions entretien",
+                title: "RecruitAI V1 · Fideliance",
+                hint: "Audrey · Collaborateur Comptable Baulne",
               },
             ] as const
           ).map((opt) => (

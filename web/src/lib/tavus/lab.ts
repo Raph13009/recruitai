@@ -15,8 +15,8 @@ export const LAB_ENGINES = [
   },
   {
     id: "pipecat_recruitai_v1",
-    label: "Pipecat RecruitAI V1",
-    hint: "Même orchestration, instructions entretien.",
+    label: "RecruitAI V1 · Fideliance",
+    hint: "Instructions modulaires Audrey · Collaborateur Comptable Baulne.",
   },
 ] as const;
 

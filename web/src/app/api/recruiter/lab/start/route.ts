@@ -3,7 +3,7 @@ import { z } from "zod";
 import { fail, readJson, recruiterOr401 } from "@/lib/api";
 import { canManageAgency } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
-import { labPersona } from "@/lib/lab/config";
+import { labJobBriefForPreference, labPersona } from "@/lib/lab/config";
 import { findLabPipecatVoice, normalizeLabSttProvider } from "@/lib/pipecat/voices";
 import {
   engineFromPromptMode,
@@ -77,6 +77,7 @@ export async function POST(req: Request) {
     at: new Date().toISOString(),
   };
   const persona = labPersona(pref);
+  const job = labJobBriefForPreference(pref);
   const link = `${originOf(await headers())}/recruiter/lab/run`;
   const value = encodeURIComponent(JSON.stringify(pref));
   const secure = env.isProduction() ? "; Secure" : "";
@@ -85,7 +86,7 @@ export async function POST(req: Request) {
     JSON.stringify({
       ok: true,
       link,
-      jobTitle: "Employé polyvalent (test Lab)",
+      jobTitle: job.job_title,
       persona,
       preference: pref,
     }),

@@ -5,7 +5,7 @@ import { LabFlow } from "@/components/recruiter/lab-flow";
 import { PageSkeleton } from "@/components/recruiter/page-header";
 import { Button } from "@/components/ui/button";
 import { requireOwner } from "@/lib/auth/dal";
-import { labPersona } from "@/lib/lab/config";
+import { labJobBriefForPreference, labPersona } from "@/lib/lab/config";
 import { LAB_COOKIE, LAB_ENGINES, parseLabPreference } from "@/lib/tavus/lab";
 
 export const metadata = { title: "Lab · test", robots: { index: false, follow: false } };
@@ -35,12 +35,13 @@ async function LabRunBody() {
   }
 
   const stackLabel = LAB_ENGINES.find((e) => e.id === pref.engine)?.label ?? pref.engine;
+  const job = labJobBriefForPreference(pref);
 
   return (
     <LabFlow
       payload={{
         persona: labPersona(pref),
-        jobTitle: "Employé polyvalent (test Lab)",
+        jobTitle: job.job_title,
         wantVideo: pref.avatarProvider !== "none",
         stackLabel,
       }}
