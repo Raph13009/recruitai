@@ -14,20 +14,23 @@ describe("interviewer rules", () => {
   const prompt = buildSystemInstruction(job, "Camille", "Aoede");
 
   it("rejects inappropriate or absurd answers and never records them", () => {
-    expect(prompt).toContain("LIMITES DURES");
-    expect(prompt).toContain("Ce n'est pas approprié pour cet entretien.");
+    expect(prompt).toMatch(/Insultes\s*\/\s*illégal\s*\/\s*absurde/i);
     expect(prompt).toContain("N'enregistre jamais d'insultes, d'absurde ou d'illégal.");
+    expect(prompt).toContain("ne l'enregistre pas");
   });
 
   it("follows up on vague answers and reframes off-topic ones from the job sheet", () => {
-    expect(prompt).toContain("ÉCOUTE ACTIVE");
+    expect(prompt).toContain("Écoute entière");
+    expect(prompt).toContain("Relances contextualisées");
     expect(prompt).toContain(job.tasks.toLowerCase());
   });
 
-  it("no longer tells the interviewer to stop when cut off (she always finishes)", () => {
-    expect(prompt).not.toContain("te coupe");
+  it("tells the interviewer to always finish her sentence (never stop mid-phrase)", () => {
+    expect(prompt).toContain("Termine toujours ta phrase");
+    expect(prompt).toContain("Ne te coupe pas");
   });
 });
+
 
 describe("shift preference", () => {
   it("keeps French values when the model answers in English", () => {
