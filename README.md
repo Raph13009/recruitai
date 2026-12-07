@@ -223,4 +223,4 @@ Le cadre d’acceptation est dans [docs/POC-SCOPE.md](docs/POC-SCOPE.md). Le dé
 
 ## Licence
 
-[MIT](LICENSE).
+[GPL-3.0](LICENSE).
