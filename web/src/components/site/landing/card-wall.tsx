@@ -25,7 +25,7 @@ const COLUMNS: WallCard[][] = [
   [
     { kind: "said", who: "agent", text: "Quel créneau vous convient : le matin ou l’après-midi ?" },
     { kind: "candidate", initials: "ML", name: "Manon L.", role: "Serveuse", place: "Lyon 2e", status: "invited" },
-    { kind: "count", label: "Entretiens terminés aujourd’hui", value: "plein" },
+    { kind: "count", label: "Durée d’un entretien", value: "~5 min" },
     { kind: "said", who: "candidate", text: "De l’expérience en entrepôt, surtout du tri de colis." },
     { kind: "guard" },
   ],
@@ -41,7 +41,7 @@ const COLUMNS: WallCard[][] = [
     { kind: "job", title: "Hôtesse de caisse", meta: "Saisonnier · Écully", pay: "selon la fiche" },
     { kind: "candidate", initials: "TM", name: "Théo M.", role: "Manutentionnaire", place: "Corbas", status: "done" },
     { kind: "said", who: "agent", text: "Bonjour, je suis Camille, une IA. On commence ?" },
-    { kind: "count", label: "Liens envoyés cette semaine", value: "plein" },
+    { kind: "count", label: "Ouvert aux candidats", value: "24 h/24" },
   ],
 ];
 

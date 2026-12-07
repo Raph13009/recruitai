@@ -69,6 +69,8 @@ export function ProductTour({ steps }: { steps: TourStep[] }) {
         {steps.map((step, i) => (
           <div
             key={step.id}
+            // globals.css hides every `.tour-panel` without data-active (crossfade + blur): keep it on the active one.
+            data-active={i === active ? "" : undefined}
             className={cn(
               "tour-panel absolute inset-0 transition-opacity duration-300",
               i === active ? "opacity-100" : "pointer-events-none opacity-0",
