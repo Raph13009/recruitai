@@ -40,8 +40,8 @@ export default function ServicesHub() {
           <h1>Nos services</h1>
           <p>
             {client
-              ? `${client} mène le premier entretien en visio avec une IA : chaque prestation a sa page.`
-              : "Chaque prestation a sa page."}
+              ? `${client} mène le premier entretien en visio avec une IA. Le détail de chaque service, pour voir ce qui convient à votre agence.`
+              : "Le détail de chaque service, pour voir ce qui convient à votre agence."}
           </p>
           {(action?.url || phone) && (
             <p>

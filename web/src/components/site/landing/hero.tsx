@@ -14,6 +14,7 @@ export function Hero() {
     <section aria-labelledby="hero-title" className="px-2 pb-2 sm:px-3 sm:pb-3">
       <div className="hero-stage relative isolate flex min-h-[min(56rem,calc(100svh-4.75rem))] flex-col overflow-hidden rounded-[1.75rem] text-white sm:rounded-[2.25rem]">
         {/* Copy first in the DOM so the CTA stays in the first ~120 words for crawlers; wall is painted behind. */}
+        {/* Keeps the headline readable over the wall (-z-20, last in the DOM), and the bottom row clear of it. */}
         <div
           aria-hidden
           className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgb(15_31_30/0.55),rgb(15_31_30/0.88)_45%,#0f1f1e)] lg:bg-[linear-gradient(90deg,#0f1f1e_0%,#0f1f1e_47%,rgb(15_31_30/0.86)_60%,rgb(15_31_30/0.2)_84%)]"
@@ -68,7 +69,8 @@ export function Hero() {
           </p>
         </div>
 
-        <div className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-full motion-safe:animate-[hero-in_1.6s_var(--ease-out-strong)_both] lg:w-[56%]">
+        {/* -z-20, below the -z-10 shades: last in the DOM, it would otherwise paint over them and over the copy's backdrop. */}
+        <div className="pointer-events-none absolute inset-y-0 right-0 -z-20 w-full motion-safe:animate-[hero-in_1.6s_var(--ease-out-strong)_both] lg:w-[56%]">
           <CardWall className="size-full opacity-[0.14] md:opacity-35 lg:opacity-100" />
         </div>
       </div>

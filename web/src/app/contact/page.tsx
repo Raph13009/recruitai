@@ -28,16 +28,6 @@ export default function ContactPage({ searchParams }: PageProps<"/contact">) {
             <ul className="mt-8 space-y-3 text-[15px] text-muted-foreground">
               <li>Déploiement pour agences d’intérim et cabinets.</li>
               <li>Entretiens en volume, compte rendu factuel, sans score.</li>
-              <li>
-                Ou écrivez directement à{" "}
-                <a
-                  href="mailto:raphaellevy027@gmail.com"
-                  className="font-medium text-primary underline-offset-2 hover:underline"
-                >
-                  raphaellevy027@gmail.com
-                </a>
-                .
-              </li>
             </ul>
             <p className="mt-10 text-sm text-muted-foreground">
               Déjà client ?{" "}

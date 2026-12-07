@@ -15,6 +15,7 @@ import { RevealObserver } from "@/components/site/landing/reveal-observer";
 import { RolesMarquee } from "@/components/site/landing/roles-marquee";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
+import { seoPages } from "@/lib/seo-playbook";
 import { cn } from "@/lib/utils";
 
 /**
@@ -156,6 +157,15 @@ const SERVICE_LINKS = [
   { href: "/services/entretien-video-ia-recrutement", label: "Entretien vidéo IA pour le recrutement" },
   { href: "/services/prequalification-candidats-interim", label: "Préqualification candidats intérim" },
 ];
+
+/**
+ * Only the service pages the playbook has published: a planned page is still a 404. Same rule as the playbook's own
+ * links (lib/seo-playbook.ts): a link comes back by itself with the build that publishes its page.
+ */
+function publishedServiceLinks() {
+  const published = new Set(seoPages().map((page) => page.slug));
+  return SERVICE_LINKS.filter((link) => published.has(link.href));
+}
 
 export default function Home() {
   return (
@@ -303,11 +313,11 @@ export default function Home() {
         </Section>
 
         <Section id="services-seo">
-          <Title intro="Chaque prestation a sa page : une recherche d’acheteur, une réponse claire.">
+          <Title intro="Le détail de chaque service, pour voir ce qui convient à votre agence.">
             Nos services
           </Title>
           <ul className="mx-auto mt-10 max-w-2xl divide-y divide-border border-y border-border">
-            {SERVICE_LINKS.map((item, i) => (
+            {publishedServiceLinks().map((item, i) => (
               <li key={item.href} data-reveal style={at(i)}>
                 <Link
                   href={item.href}

@@ -11,7 +11,10 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   turbopack: {
     rules: {
+      // Tailwind on global stylesheets only. Renamed by `as: "*.css"`, a CSS module stops being one: its classes
+      // lose their scoping and `:global()` no longer parses, which left /services and its pages unstyled.
       "*.css": {
+        condition: { not: { path: /\.module\.css$/ } },
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },

@@ -40,12 +40,6 @@ export function SiteFooter() {
           <p className="text-[15px] leading-relaxed text-foreground/65">
             Le premier entretien en visio, mené par une IA qui se présente comme telle. La décision reste humaine.
           </p>
-          <p className="text-[13px] text-foreground/45">
-            Une solution{" "}
-            <a href="https://siveva.com" className="underline-offset-2 transition-colors hover:text-foreground/70 hover:underline">
-              Siveva
-            </a>
-          </p>
         </div>
         <nav aria-label="Liens du pied de page" className="grid grid-cols-2 gap-10 sm:grid-cols-3">
           {COLUMNS.map((column) => (
@@ -65,7 +59,7 @@ export function SiteFooter() {
         </nav>
       </div>
       <div className="mx-auto w-full max-w-7xl border-t border-white/10 px-6 py-6 text-[13px] text-foreground/45 sm:px-8">
-        © 2026 Siveva · Version MVP.
+        © 2026 Siveva
       </div>
     </footer>
   );
