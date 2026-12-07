@@ -20,6 +20,16 @@ cd web && npm install && npm run dev   # http://localhost:3000
 
 Le POC Python ci-dessous reste intact. Détails : [web/README.md](web/README.md) et [docs/V2-CLOUD.md](docs/V2-CLOUD.md).
 
+## Lab vocal Pipecat + instructions modulaires (`bot/`)
+
+Stack Lab owner : orchestration **Pipecat**, STT/TTS sélectionnables, instructions d’entretien en Markdown (pack inspiré Tavus Audrey / Fideliance).  
+**Ne pas hardcoder** le comportement d’entretien dans le code : éditer `bot/interview_config/`.
+
+- Guide opérationnel : [`bot/README.md`](bot/README.md)
+- Baseline technique : [`docs/PIPECAT_BASELINE.md`](docs/PIPECAT_BASELINE.md)
+- Moteur d’instructions V2 : [`docs/INTERVIEW_ENGINE_V2.md`](docs/INTERVIEW_ENGINE_V2.md)
+- UI : `http://localhost:3000/recruiter/lab` (pas le `/client` générique Pipecat)
+
 ## La minute de démo
 
 ![Parcours : accueil, intro, expérience, horaires, clôture](docs/media/demo.gif)
