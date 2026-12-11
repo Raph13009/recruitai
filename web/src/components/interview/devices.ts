@@ -84,16 +84,23 @@ export function useMicCheck() {
 export function useCamera() {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [requesting, setRequesting] = useState(false);
   const current = useRef<MediaStream | null>(null);
+  const pending = useRef(false);
 
   const stop = useCallback(() => {
     current.current?.getTracks().forEach((t) => t.stop());
     current.current = null;
+    pending.current = false;
     setStream(null);
+    setRequesting(false);
   }, []);
 
   const start = useCallback(async () => {
+    if (pending.current || current.current) return;
+    pending.current = true;
     setError(null);
+    setRequesting(true);
     try {
       const next = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: "user" },
@@ -102,12 +109,19 @@ export function useCamera() {
       setStream(next);
     } catch {
       setError("La caméra n'est pas accessible. Vous pouvez continuer sans.");
+    } finally {
+      pending.current = false;
+      setRequesting(false);
     }
   }, []);
 
-  const toggle = useCallback(() => (current.current ? stop() : start()), [start, stop]);
+  const toggle = useCallback(() => {
+    if (pending.current) return;
+    if (current.current) stop();
+    else void start();
+  }, [start, stop]);
 
   useEffect(() => stop, [stop]);
 
-  return { stream, on: stream !== null, error, toggle, stop };
+  return { stream, on: stream !== null, error, requesting, toggle, stop };
 }

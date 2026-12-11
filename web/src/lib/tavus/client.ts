@@ -7,9 +7,22 @@ export class TavusApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code?: string,
   ) {
     super(message);
   }
+}
+
+export function isTavusQuotaError(err: unknown): boolean {
+  if (!(err instanceof TavusApiError)) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return /conversation minutes|quota_exhausted|upgrade your plan/i.test(msg);
+  }
+  return (
+    err.code === "quota_exhausted" ||
+    err.status === 402 ||
+    /conversation minutes|quota_exhausted|upgrade your plan/i.test(err.message)
+  );
 }
 
 async function tavusFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -23,9 +36,17 @@ async function tavusFetch<T>(path: string, init?: RequestInit): Promise<T> {
     },
     cache: "no-store",
   });
-  const body = (await res.json().catch(() => ({}))) as T & { error?: string; message?: string };
+  const body = (await res.json().catch(() => ({}))) as T & {
+    error?: string;
+    message?: string;
+    code?: string;
+  };
   if (!res.ok) {
-    throw new TavusApiError(body.error ?? body.message ?? `Tavus HTTP ${res.status}`, res.status);
+    throw new TavusApiError(
+      body.error ?? body.message ?? `Tavus HTTP ${res.status}`,
+      res.status,
+      body.code,
+    );
   }
   return body;
 }

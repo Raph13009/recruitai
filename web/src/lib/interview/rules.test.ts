@@ -5,9 +5,9 @@ import { buildInterviewExport } from "@/lib/interview/export";
 import { applyFact, emptyMemory } from "@/lib/interview/memory";
 import { buildSystemInstruction } from "@/lib/interview/prompt";
 import { buildReport } from "@/lib/interview/report";
-import { getDemoJobFacts, toJobBrief } from "@/lib/job";
+import { testLogisticsBrief } from "@/lib/job.test-fixture";
 
-const job = toJobBrief(getDemoJobFacts(), "2026-11-17");
+const job = testLogisticsBrief("2026-11-17");
 const T0 = "2026-11-17T09:00:00.000Z";
 
 describe("interviewer rules", () => {

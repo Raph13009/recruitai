@@ -1,8 +1,9 @@
 import "server-only";
 import { ElevenLabsClient } from "@elevenlabs/elevenlabs-js";
 import { env, requireEnv } from "@/lib/env";
-import { buildResumeNote, buildSystemInstruction } from "@/lib/interview/prompt";
+import { buildResumeNote } from "@/lib/interview/prompt";
 import type { CandidateMemory } from "@/lib/interview/memory";
+import { resolveSystemInstruction } from "@/lib/interview/system-instruction";
 import type { JobBrief } from "@/lib/job";
 import { resolveLabElevenLabsVoice } from "@/lib/elevenlabs/voices";
 import { openaiInterviewTools } from "@/lib/openai/tools";
@@ -24,7 +25,7 @@ export async function createElevenLabsRealtimeSession(input: {
   const apiKey = requireEnv(env.elevenLabsApiKey(), "ELEVENLABS_API_KEY");
   const voice = resolveLabElevenLabsVoice(input.voice);
   const instructions =
-    buildSystemInstruction(input.job, input.persona, input.voice) +
+    resolveSystemInstruction(input.job, input.persona, input.voice) +
     (input.resume ? buildResumeNote(input.resume) : "") +
     "\n\nPAROLE (obligatoire)\n" +
     "- Tu parles uniquement en français de France (métropolitain), jamais en anglais.\n" +

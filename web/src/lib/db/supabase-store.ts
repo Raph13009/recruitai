@@ -9,7 +9,7 @@ import { defaultBranding } from "@/lib/branding";
 import { supabaseAdmin, supabaseAuthClient } from "@/lib/db/client";
 import { agencyAdminId, canSetRecruiterRole, withRole } from "@/lib/auth/permissions";
 import {
-  DEMO_ACCOUNT, DEMO_IDS, defaultInterviewer, durationSeconds, jobBrief, normalizeAgency, normalizeSession,
+  DEMO_ACCOUNT, DEMO_IDS, defaultInterviewer, jobBrief, normalizeAgency, normalizeSession,
   type SessionContext,
 } from "@/lib/db/helpers";
 import type {
@@ -20,9 +20,16 @@ import type {
 import { env } from "@/lib/env";
 import { applyFact, emptyMemory, type CandidateMemory, type FactInput } from "@/lib/interview/memory";
 import { AI_DISCLOSURE_TEMPLATE, DEFAULT_PERSONA } from "@/lib/interview/prompt";
-import { buildReport } from "@/lib/interview/report";
+import { buildReportWithTranscriptEnrichment } from "@/lib/interview/report-memory";
+import { reportDeclaredEmpty } from "@/lib/interview/report";
 import { getDemoJobFacts, type JobFacts } from "@/lib/job";
-import { requireScenario, scenarioResourceIds, scenarioToJobFacts, starterJobFacts } from "@/lib/scenarios";
+import { syncPromptPackJobs as runPromptPackSync } from "@/lib/db/sync-prompt-pack-jobs";
+import {
+  isLegacyStarterJob,
+  requireScenario,
+  scenarioResourceIds,
+  scenarioToJobFacts,
+} from "@/lib/scenarios";
 
 const now = () => new Date().toISOString();
 const newToken = () => randomBytes(18).toString("base64url");
@@ -137,7 +144,7 @@ export async function createAgencyWithRecruiter(input: {
       ) as Recruiter,
     );
     check(await sb().from("agencies").update({ created_by: userId }).eq("id", agencyId));
-    await seedStarterJobs(agencyId, agencyName);
+    await syncPromptPackJobs(agencyId, agencyName);
     return recruiter;
   } catch (err) {
     // Leave nothing half-created behind.
@@ -147,18 +154,24 @@ export async function createAgencyWithRecruiter(input: {
   }
 }
 
-/** Fills an empty agency with the five demo scenario posts. No-op when jobs already exist. */
+/** Syncs prompt-pack postes (Fideliance Comptable, …); drops legacy + duplicates. */
 export async function ensureStarterJobs(agencyId: string): Promise<void> {
-  if ((await listJobs(agencyId)).length > 0) return;
   const agency = await getAgency(agencyId);
   if (!agency) return;
-  await seedStarterJobs(agency.id, agency.name);
+  const jobs = await listJobs(agencyId);
+  const legacyIds = jobs.filter((j) => isLegacyStarterJob(j)).map((j) => j.id);
+  if (legacyIds.length) await deleteJobs(agencyId, legacyIds);
+  await syncPromptPackJobs(agency.id, agency.name);
 }
 
-async function seedStarterJobs(agencyId: string, agencyName: string): Promise<void> {
-  for (const facts of starterJobFacts(agencyName)) {
-    await upsertJob(agencyId, { facts, status: "open" });
-  }
+async function syncPromptPackJobs(agencyId: string, agencyName: string): Promise<void> {
+  await runPromptPackSync(agencyId, agencyName, { listJobs, upsertJob, deleteJobs });
+}
+
+async function deleteJobs(agencyId: string, jobIds: string[]): Promise<void> {
+  if (!jobIds.length) return;
+  // Delete jobs only — sessions / configs / reports cascade from jobs.
+  await sb().from("jobs").delete().eq("agency_id", agencyId).in("id", jobIds);
 }
 
 export async function listAgencyRecruiters(agencyId: string): Promise<Recruiter[]> {
@@ -382,29 +395,34 @@ export async function getJob(agencyId: string, id: string): Promise<Job | null> 
   return check(await sb().from("jobs").select("*").eq("id", id).eq("agency_id", agencyId).maybeSingle()) as Job | null;
 }
 
-export async function upsertJob(agencyId: string, input: { id?: string; facts: JobFacts; status?: JobStatus }): Promise<Job | null> {
+export async function upsertJob(
+  agencyId: string,
+  input: { id?: string; facts: JobFacts; status?: JobStatus; create?: boolean },
+): Promise<Job | null> {
   const t = now();
   if (input.id) {
     const existing = await getJob(agencyId, input.id);
-    if (!existing) return null;
-    return check(
-      await sb()
-        .from("jobs")
-        .update({
-          facts: input.facts, title: input.facts.job_title, location: input.facts.location,
-          status: input.status ?? existing.status, updated_at: t,
-        })
-        .eq("id", existing.id)
-        .eq("agency_id", agencyId)
-        .select("*")
-        .single(),
-    ) as Job;
+    if (existing) {
+      return check(
+        await sb()
+          .from("jobs")
+          .update({
+            facts: input.facts, title: input.facts.job_title, location: input.facts.location,
+            status: input.status ?? existing.status, updated_at: t,
+          })
+          .eq("id", existing.id)
+          .eq("agency_id", agencyId)
+          .select("*")
+          .single(),
+      ) as Job;
+    }
+    if (!input.create) return null;
   }
   const job = check(
     await sb()
       .from("jobs")
       .insert({
-        id: randomUUID(), agency_id: agencyId, title: input.facts.job_title, location: input.facts.location,
+        id: input.id ?? randomUUID(), agency_id: agencyId, title: input.facts.job_title, location: input.facts.location,
         status: input.status ?? "open", facts: input.facts, created_at: t, updated_at: t,
       })
       .select("*")
@@ -691,22 +709,24 @@ export async function completeSession(token: string, reason: EndReason, usedMode
     // The browser reports what actually ran (the video may have fallen back to audio).
     ...(usedMode && session.mode ? { mode: usedMode } : {}),
   });
-  const { count } = await sb()
-    .from("transcripts")
-    .select("id", { count: "exact", head: true })
-    .eq("session_id", session.id)
-    .eq("attempt_number", attemptNumber);
+  const turns = await getTranscript(session.id, attemptNumber);
+  const { content, memory, fromTranscript } = await buildReportWithTranscriptEnrichment({
+    session: closed,
+    job: jobBrief(job),
+    turns,
+    endReason: reason,
+    transcriptTurns: turns.length,
+  });
+  if (fromTranscript) {
+    await patchSession(session.id, { memory });
+  }
   const report: Report = {
     id: randomUUID(),
     session_id: closed.id,
     agency_id: closed.agency_id,
     attempt_number: attemptNumber,
     created_at: now(),
-    content: buildReport({
-      sessionId: closed.id, candidateLabel: closed.candidate_label, isSynthetic: closed.is_synthetic,
-      mode: closed.mode, engine: closed.engine, endReason: reason, durationSeconds: durationSeconds(closed),
-      job: jobBrief(job), memory: closed.memory, transcriptTurns: count ?? 0,
-    }),
+    content,
   };
   const { data, error } = await sb().from("reports").insert(report).select("*").single();
   if (error) {
@@ -716,4 +736,49 @@ export async function completeSession(token: string, reason: EndReason, usedMode
     throw new Error(error.message);
   }
   return { ...(data as Report), attempt_number: (data as Report).attempt_number ?? attemptNumber };
+}
+
+/**
+ * Backfill empty factual reports from transcript (Gemini). Used when opening a session
+ * whose live tools never recorded facts (typical Tavus Full path).
+ */
+export async function enrichSparseSessionReports(agencyId: string, sessionId: string): Promise<number> {
+  const session = await getSession(agencyId, sessionId);
+  if (!session) return 0;
+  const job = await getJob(agencyId, session.job_id);
+  if (!job) return 0;
+  const brief = jobBrief(job);
+  const reports = await listReports(sessionId);
+  let updated = 0;
+  let latestMemory = session.memory;
+
+  for (const report of reports) {
+    if (!reportDeclaredEmpty(report.content)) continue;
+    const attempt = report.attempt_number ?? 1;
+    const turns = await getTranscript(sessionId, attempt);
+    if (!turns.some((t) => t.role === "candidate" && t.text.trim())) continue;
+
+    const { content, memory, fromTranscript } = await buildReportWithTranscriptEnrichment({
+      session: { ...session, memory: latestMemory, end_reason: session.end_reason ?? report.content.end_reason },
+      job: brief,
+      turns,
+      endReason: (session.end_reason ?? report.content.end_reason ?? "completed") as EndReason,
+      transcriptTurns: turns.length,
+    });
+    if (!fromTranscript || reportDeclaredEmpty(content)) continue;
+
+    const { error } = await sb()
+      .from("reports")
+      .update({ content })
+      .eq("id", report.id)
+      .eq("agency_id", agencyId);
+    if (error) throw new Error(error.message);
+    latestMemory = memory;
+    updated += 1;
+  }
+
+  if (updated > 0) {
+    await patchSession(sessionId, { memory: latestMemory });
+  }
+  return updated;
 }

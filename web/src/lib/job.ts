@@ -1,5 +1,6 @@
 import { z } from "zod";
 import demoJob from "@/data/demo_job.json";
+import { promptOverridesSchema } from "@/lib/prompt-packs/sections";
 
 export const jobFactsSchema = z.object({
   agency: z.string().min(1),
@@ -15,6 +16,13 @@ export const jobFactsSchema = z.object({
   disclaimer: z.string().default(""),
   /** Demo scenario id when the job comes from recruitai-demo-scenarios. */
   scenario_id: z.string().optional(),
+  /** System-prompt pack id (bot/interview_config). Prefer this over scenario_id when set. */
+  prompt_pack_id: z.string().optional(),
+  /**
+   * Optional per-job overrides of pack sections (versioned).
+   * Unknown keys are rejected; empty bodies fall back to the pack default.
+   */
+  prompt_overrides: promptOverridesSchema.optional(),
   first_question: z.string().optional(),
   job_title_spoken: z.string().optional(),
   /** interim (default) or short_leadership (executive / internal short interview). */

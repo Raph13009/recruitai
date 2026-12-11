@@ -5,8 +5,9 @@ import {
   type LabSttProvider,
   type LabTtsProvider,
 } from "@/lib/pipecat/voices";
+import { isLabTavusFaceId, LAB_TAVUS_FACES } from "@/lib/tavus/faces-shared";
 
-/** Lab = Pipecat orchestration only (audio). */
+/** Lab = Pipecat audio, or Tavus Full with Audrey/Thomas. */
 export const LAB_ENGINES = [
   {
     id: "pipecat_reference",
@@ -23,7 +24,7 @@ export const LAB_ENGINES = [
 export type LabEngineId = (typeof LAB_ENGINES)[number]["id"];
 /** TTS provider inside Pipecat. */
 export type LabVoiceProvider = LabTtsProvider;
-export type LabAvatarProvider = "none";
+export type LabAvatarProvider = "none" | "tavus";
 export type LabPromptMode = "reference" | "recruitai-v1";
 
 export const LAB_COOKIE = "recruitai_lab";
@@ -60,7 +61,17 @@ function firstVoice(provider: LabVoiceProvider) {
   return LAB_PIPECAT_VOICES.find((v) => v.ttsProvider === provider) ?? LAB_PIPECAT_VOICES[0];
 }
 
-/** Map any cookie (incl. legacy) onto clean Pipecat Lab prefs. */
+function normalizeAvatarProvider(value: unknown): LabAvatarProvider {
+  return value === "tavus" ? "tavus" : "none";
+}
+
+function normalizeFaceId(avatarProvider: LabAvatarProvider, faceId: unknown): string | null {
+  if (avatarProvider !== "tavus") return null;
+  if (typeof faceId === "string" && isLabTavusFaceId(faceId)) return faceId;
+  return LAB_TAVUS_FACES[0].id;
+}
+
+/** Map any cookie (incl. legacy) onto Lab prefs. */
 export function parseLabPreference(raw: string | undefined | null): LabPreference | null {
   if (!raw) return null;
   try {
@@ -94,6 +105,9 @@ export function parseLabPreference(raw: string | undefined | null): LabPreferenc
       engine = parsed.engine;
     }
 
+    // Legacy LiveAvatar / other stacks → audio only. Only explicit "tavus" keeps video.
+    const avatarProvider = normalizeAvatarProvider(parsed.avatarProvider);
+
     let voice = findLabPipecatVoice(typeof parsed.voiceId === "string" ? parsed.voiceId : null);
     if (parsed.voiceProvider === "openai" || parsed.voiceProvider === "elevenlabs") {
       if (voice.ttsProvider !== parsed.voiceProvider) {
@@ -101,14 +115,16 @@ export function parseLabPreference(raw: string | undefined | null): LabPreferenc
       }
     }
 
+    const faceId = normalizeFaceId(avatarProvider, parsed.faceId);
+
     return {
       engine,
       sttProvider: normalizeLabSttProvider(parsed.sttProvider),
       voiceProvider: voice.ttsProvider,
       voiceId: voice.id,
-      avatarProvider: "none",
+      avatarProvider,
       avatarId: null,
-      faceId: null,
+      faceId,
       at,
     };
   } catch {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckIcon } from "lucide-react";
 import { AgencyBrandHeader } from "@/components/interview/agency-brand-header";
 import { InterviewBrief } from "@/components/interview/brief";
-import { CallRoom, type CallPhase, type Caption } from "@/components/interview/call-room";
+import { CallRoom, type CallPhase } from "@/components/interview/call-room";
 import { useCamera, useMicCheck } from "@/components/interview/devices";
 import { Lobby } from "@/components/interview/lobby";
 import { AgencyBanner } from "@/components/recruiter/agency-banner";
@@ -17,9 +17,6 @@ import { EMPTY_PROGRESS, type InterviewProgress } from "@/lib/interview/progress
 import { ofName } from "@/lib/interview/prompt";
 
 type Step = "brief" | "lobby" | "call" | "done";
-
-/** How long a finished sentence stays on screen as a caption. */
-const CAPTION_LINGER_MS = 7000;
 
 /** The candidate's whole journey on an interview link: waiting room, video call, goodbye. */
 export function InterviewFlow({ payload }: { payload: CandidateSessionPayload }) {
@@ -39,7 +36,6 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   const [agentSpeaking, setAgentSpeaking] = useState(false);
   const [candidateSpeaking, setCandidateSpeaking] = useState(false);
   const [micMuted, setMicMuted] = useState(false);
-  const [caption, setCaption] = useState<Caption | null>(null);
   const [progress, setProgress] = useState<InterviewProgress>(EMPTY_PROGRESS);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [endReason, setEndReason] = useState<EndReason | null>(null);
@@ -49,19 +45,12 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   const endingRef = useRef(false);
   const everLiveRef = useRef(false);
   const micMutedRef = useRef(false);
-  const captionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const mic = useMicCheck();
   const camera = useCamera();
   const stopCamera = camera.stop;
   const takeMicStream = mic.takeStream;
   const enableMic = mic.enable;
-
-  const showCaption = useCallback((next: Caption) => {
-    setCaption(next);
-    if (captionTimer.current) clearTimeout(captionTimer.current);
-    captionTimer.current = setTimeout(() => setCaption(null), CAPTION_LINGER_MS);
-  }, []);
 
   const end = useCallback(
     async (reason: EndReason) => {
@@ -94,7 +83,6 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
     setCandidateSpeaking(false);
     setMicMuted(false);
     micMutedRef.current = false;
-    setCaption(null);
     setProgress(EMPTY_PROGRESS);
     setStartedAt(null);
     setStep("brief");
@@ -132,8 +120,8 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
       };
 
       const handlers: EngineHandlers = {
-        onCaption: (role, text) => showCaption({ role, text }),
-        onTurn: (role, text) => showCaption({ role, text }),
+        onCaption: () => undefined,
+        onTurn: () => undefined,
         onProgress: setProgress,
         onAgentSpeaking: setAgentSpeaking,
         onCandidateSpeaking: setCandidateSpeaking,
@@ -167,7 +155,7 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
           if (!attempt.failed) fail(err instanceof Error ? err.message : "Connexion impossible.");
         });
     },
-    [token, experience.video, end, showCaption],
+    [token, experience.video, end],
   );
 
   /**
@@ -217,7 +205,6 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
     });
   }, []);
 
-  const sendText = useCallback((text: string) => engineRef.current?.sendText(text), []);
   const getAgentLevel = useCallback(() => engineRef.current?.agentLevel() ?? 0, []);
   const dismissNotice = useCallback(() => setNotice(null), []);
   const leave = useCallback(() => void end("left"), [end]);
@@ -225,7 +212,6 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   useEffect(
     () => () => {
       engineRef.current?.close();
-      if (captionTimer.current) clearTimeout(captionTimer.current);
     },
     [],
   );
@@ -268,23 +254,20 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
           agency={payload.agency}
           logoUrl={branding.logo_url}
           jobTitle={payload.job.title}
-          demo={experience.engine === "demo"}
           videoRef={videoRef}
           videoActive={videoActive}
           agentSpeaking={agentSpeaking}
           candidateSpeaking={candidateSpeaking}
           getAgentLevel={getAgentLevel}
-          caption={caption}
           progress={progress}
           notice={notice}
           error={callError}
           startedAt={startedAt}
           micMuted={micMuted}
-          typedReplies={false}
           cameraStream={camera.stream}
+          cameraRequesting={camera.requesting}
           onToggleMic={toggleMic}
           onToggleCamera={camera.toggle}
-          onSendText={sendText}
           onDismissNotice={dismissNotice}
           onStartSpeaking={startSpeaking}
           onRetry={() => join(null)}

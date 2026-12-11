@@ -1,21 +1,18 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { CheckIcon, Loader2Icon, RefreshCwIcon, ScanFaceIcon, Volume2Icon } from "lucide-react";
+import { useActionState, useEffect, useState } from "react";
+import { CheckIcon, Loader2Icon, RefreshCwIcon, ScanFaceIcon } from "lucide-react";
 import { toast } from "sonner";
 import { EMPTY_FORM, type FormState } from "@/app/actions/form-state";
 import { saveAgency, saveBranding, saveInterviewer } from "@/app/actions/settings";
 import { Button } from "@/components/ui/button";
 import {
-  Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet,
+  Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import type { AgencyBranding, InterviewerSettings } from "@/lib/db/types";
-import { OPENAI_VOICES } from "@/lib/interview/openai-voices";
-import { VOICES } from "@/lib/interview/voices";
+import { AGENCY_TAVUS_FACES, defaultAgencyTavusFaceId } from "@/lib/tavus/faces-shared";
 import { cn } from "@/lib/utils";
 
 function useSavedToast(state: FormState, message: string) {
@@ -42,7 +39,7 @@ export function AgencyForm({ name }: { name: string }) {
               Enregistrer
             </Button>
           </div>
-          {error ? <FieldError>{error}</FieldError> : <FieldDescription>L’intervieweur le prononce au début de chaque entretien.</FieldDescription>}
+          {error ? <FieldError>{error}</FieldError> : <FieldDescription>Affiché aux candidats dans l’espace entretien.</FieldDescription>}
         </Field>
       </FieldGroup>
     </form>
@@ -55,12 +52,10 @@ export function BrandingForm({ branding }: { branding: AgencyBranding }) {
   const [state, action, pending] = useActionState(saveBranding, EMPTY_FORM);
   useSavedToast(state, "Branding enregistré");
   const errors = state.fieldErrors ?? {};
-  // Browsers normalize color inputs to lowercase; keep state in sync to avoid controlled-input noise.
   const initialAccent = branding.accent_color.toLowerCase();
   const [accent, setAccent] = useState(initialAccent);
 
   return (
-    // Re-mounts after a save so file inputs and "remove" checkboxes reset to the stored branding.
     <form action={action} encType="multipart/form-data" key={`${branding.logo_url}|${branding.banner_url}|${initialAccent}`}>
       <FieldGroup>
         <Field data-invalid={Boolean(errors.accent_color)}>
@@ -128,123 +123,58 @@ interface AvatarOption {
   id: string;
   name: string;
   preview_url: string | null;
-  source: "public" | "custom";
+  note?: string;
 }
 
 interface AvatarList {
   configured: boolean;
-  sandbox: boolean;
   avatars: AvatarOption[];
 }
 
 export function InterviewerForm({
   settings,
   avatarService,
-  voiceProvider = "gemini",
 }: {
   settings: InterviewerSettings;
-  /** "off" = no LiveAvatar key, "sandbox" = test face only, "live" = full library. */
-  avatarService: "off" | "sandbox" | "live";
-  /** Active realtime stack from INTERVIEW_VOICE_PROVIDER. */
-  voiceProvider?: "gemini" | "openai";
+  avatarService: "off" | "live";
 }) {
   const [state, action, pending] = useActionState(saveInterviewer, EMPTY_FORM);
   useSavedToast(state, "Intervieweur enregistré");
   const errors = state.fieldErrors ?? {};
 
-  const [video, setVideo] = useState(settings.video_enabled);
-  const [personaName, setPersonaName] = useState(settings.persona_name);
-  const catalog = voiceProvider === "openai" ? OPENAI_VOICES : VOICES;
-  const defaultVoice = voiceProvider === "openai" ? "coral" : settings.voice;
-  const [voice, setVoice] = useState(() => {
-    if (voiceProvider === "openai") {
-      const lower = settings.voice.toLowerCase();
-      return OPENAI_VOICES.some((v) => v.id === lower) ? lower : "coral";
-    }
-    return settings.voice;
+  const initialId =
+    settings.avatar_id && AGENCY_TAVUS_FACES.some((f) => f.id === settings.avatar_id)
+      ? settings.avatar_id
+      : defaultAgencyTavusFaceId();
+  const [avatar, setAvatar] = useState<Pick<AvatarOption, "id" | "name" | "preview_url"> | null>({
+    id: initialId,
+    name: settings.avatar_name ?? AGENCY_TAVUS_FACES.find((f) => f.id === initialId)?.name ?? "",
+    preview_url: settings.avatar_preview_url,
   });
-  const [avatar, setAvatar] = useState<Pick<AvatarOption, "id" | "name" | "preview_url"> | null>(
-    settings.avatar_id ? { id: settings.avatar_id, name: settings.avatar_name ?? "", preview_url: settings.avatar_preview_url } : null,
-  );
-  const knownVoice = catalog.some((v) => v.id === voice) || VOICES.some((v) => v.id === voice);
 
   return (
     <form action={action}>
       <FieldGroup>
-        <div className="grid gap-5 md:grid-cols-2">
-          <Field data-invalid={Boolean(errors.persona_name)}>
-            <FieldLabel htmlFor="persona_name">Prénom de l’intervieweur</FieldLabel>
-            <Input
-              id="persona_name"
-              name="persona_name"
-              value={personaName}
-              onChange={(e) => setPersonaName(e.target.value)}
-              maxLength={30}
-              aria-invalid={Boolean(errors.persona_name)}
-              required
-            />
-            {errors.persona_name ? <FieldError>{errors.persona_name}</FieldError> : <FieldDescription>Il se présente toujours comme une IA.</FieldDescription>}
-          </Field>
-          <Field data-invalid={Boolean(errors.voice)}>
-            <FieldLabel htmlFor="voice">Voix {voiceProvider === "openai" ? "OpenAI" : "Gemini"}</FieldLabel>
-            <div className="flex gap-2">
-              <NativeSelect
-                id="voice"
-                name="voice"
-                value={catalog.some((v) => v.id === voice) ? voice : defaultVoice}
-                onChange={(e) => setVoice(e.target.value)}
-                className="w-full min-w-0 flex-1"
-              >
-                {!knownVoice && <NativeSelectOption value={voice}>{voice}</NativeSelectOption>}
-                <NativeSelectOptGroup label="Voix féminines">
-                  {catalog.filter((v) => v.gender === "f").map((v) => (
-                    <NativeSelectOption key={v.id} value={v.id}>{`${v.id} · ${v.tone}`}</NativeSelectOption>
-                  ))}
-                </NativeSelectOptGroup>
-                <NativeSelectOptGroup label="Voix masculines">
-                  {catalog.filter((v) => v.gender === "m").map((v) => (
-                    <NativeSelectOption key={v.id} value={v.id}>{`${v.id} · ${v.tone}`}</NativeSelectOption>
-                  ))}
-                </NativeSelectOptGroup>
-              </NativeSelect>
-              <VoicePreviewButton voice={voice} personaName={personaName} />
-            </div>
-            {errors.voice ? (
-              <FieldError>{errors.voice}</FieldError>
-            ) : (
-              <FieldDescription>
-                {voiceProvider === "openai"
-                  ? "Voix OpenAI Realtime (local). Enregistrez puis lancez un entretien pour l’entendre."
-                  : "Voix Gemini Live en temps réel. Choisissez-la en accord avec le visage."}
-              </FieldDescription>
-            )}
-          </Field>
-        </div>
-
-        <Field orientation="horizontal">
-          <Switch id="video_enabled" name="video_enabled" checked={video} onCheckedChange={setVideo} />
-          <FieldContent>
-            <FieldLabel htmlFor="video_enabled">Visio avec avatar</FieldLabel>
-            <FieldDescription>
-              Le candidat voit un visage photoréaliste dont les lèvres suivent la voix. Désactivé, l’entretien se fait en voix seule.
-            </FieldDescription>
-          </FieldContent>
-        </Field>
-
         <input type="hidden" name="avatar_id" value={avatar?.id ?? ""} />
-        <input type="hidden" name="avatar_name" value={avatar?.name ?? ""} />
         <input type="hidden" name="avatar_preview_url" value={avatar?.preview_url ?? ""} />
 
-        {video && (
-          <FieldSet>
-            <FieldLegend variant="label">Visage</FieldLegend>
-            <AvatarPicker service={avatarService} selected={avatar?.id ?? null} onSelect={setAvatar} />
-            {errors.avatar_id && <FieldError>{errors.avatar_id}</FieldError>}
-          </FieldSet>
-        )}
+        <FieldSet>
+          <FieldLegend variant="label">Visage de l’intervieweur</FieldLegend>
+          <FieldDescription className="mb-3">
+            Visio intégrée : le prénom et la voix suivent le visage choisi. L’IA se présente toujours comme telle.
+          </FieldDescription>
+          <AvatarPicker
+            service={avatarService}
+            selected={avatar?.id ?? null}
+            onSelect={(next) => {
+              if (next) setAvatar(next);
+            }}
+          />
+          {errors.avatar_id && <FieldError>{errors.avatar_id}</FieldError>}
+        </FieldSet>
 
         <div>
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" disabled={pending || !avatar?.id}>
             {pending && <Loader2Icon className="animate-spin" />}
             Enregistrer l’intervieweur
           </Button>
@@ -254,77 +184,14 @@ export function InterviewerForm({
   );
 }
 
-const voicePreviewCache = new Map<string, { mimeType: string; audioBase64: string }>();
-
-function voicePreviewKey(voice: string, personaName: string) {
-  return `v4|${voice}|${personaName.trim() || "Camille"}`;
-}
-
-async function fetchVoicePreview(voice: string, personaName: string) {
-  const name = personaName.trim() || "Camille";
-  const key = voicePreviewKey(voice, name);
-  const cached = voicePreviewCache.get(key);
-  if (cached) return cached;
-  const res = await fetch("/api/recruiter/voice-preview", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ voice, persona_name: name }),
-  });
-  const data = (await res.json()) as { audioBase64?: string; mimeType?: string; error?: string };
-  if (!res.ok || !data.audioBase64) throw new Error(data.error || "Aperçu indisponible.");
-  const sample = { mimeType: data.mimeType || "audio/wav", audioBase64: data.audioBase64 };
-  voicePreviewCache.set(key, sample);
-  return sample;
-}
-
-function playCachedSample(sample: { mimeType: string; audioBase64: string }, audioRef: { current: HTMLAudioElement | null }, urlRef: { current: string | null }) {
-  audioRef.current?.pause();
-  if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-  const bytes = Uint8Array.from(atob(sample.audioBase64), (c) => c.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: sample.mimeType }));
-  urlRef.current = url;
-  const audio = new Audio(url);
-  audioRef.current = audio;
-  return audio.play();
-}
-
-function VoicePreviewButton({ voice, personaName }: { voice: string; personaName: string }) {
-  const [loading, setLoading] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const urlRef = useRef<string | null>(null);
-
-  async function playPreview() {
-    if (loading || !voice) return;
-    // Read the live input value so a typed (unsaved) first name is used, not a stale prop.
-    const typedName =
-      (document.getElementById("persona_name") as HTMLInputElement | null)?.value?.trim() || personaName;
-    setLoading(true);
-    try {
-      const sample = await fetchVoicePreview(voice, typedName);
-      await playCachedSample(sample, audioRef, urlRef);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Impossible de jouer la voix.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={playPreview} disabled={loading || !voice}>
-      {loading ? <Loader2Icon className="animate-spin" /> : <Volume2Icon />}
-      Tester
-    </Button>
-  );
-}
-
 function AvatarPicker({
   service,
   selected,
   onSelect,
 }: {
-  service: "off" | "sandbox" | "live";
+  service: "off" | "live";
   selected: string | null;
-  onSelect: (avatar: Pick<AvatarOption, "id" | "name" | "preview_url"> | null) => void;
+  onSelect: (avatar: Pick<AvatarOption, "id" | "name" | "preview_url">) => void;
 }) {
   const [list, setList] = useState<AvatarList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -351,20 +218,22 @@ function AvatarPicker({
   if (service === "off") {
     return (
       <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-        Le service d’avatar n’est pas configuré sur ce serveur (clé <code className="text-xs">LIVEAVATAR_API_KEY</code>).
-        Les entretiens se font en voix seule, avec une présence animée à l’écran.
+        Le service de visio n’est pas configuré sur ce serveur. Les entretiens resteront en mode dégradé jusqu’à
+        configuration.
       </p>
     );
   }
 
+  const fallbackCards = AGENCY_TAVUS_FACES.map((f) => ({
+    id: f.id,
+    name: f.name,
+    preview_url: null as string | null,
+    note: f.note,
+  }));
+  const avatars = list?.avatars?.length ? list.avatars : fallbackCards;
+
   return (
     <div className="space-y-3">
-      {service === "sandbox" && (
-        <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
-          Mode bac à sable : les entretiens utilisent le visage de test du fournisseur, pendant environ une minute. Votre
-          choix ci-dessous s’appliquera dès que le bac à sable sera désactivé.
-        </p>
-      )}
       {error ? (
         <div className="flex items-center gap-3 text-sm text-destructive">
           {error}
@@ -372,25 +241,23 @@ function AvatarPicker({
             <RefreshCwIcon /> Réessayer
           </Button>
         </div>
-      ) : !list ? (
+      ) : !list && service === "live" ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-hidden>
           {Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} className="aspect-[4/3] rounded-xl" />
           ))}
         </div>
       ) : (
-        <div role="radiogroup" aria-label="Visage de l’intervieweur" className="grid max-h-[26rem] grid-cols-2 gap-3 overflow-y-auto p-0.5 sm:grid-cols-3 lg:grid-cols-4">
-          <AvatarCard
-            label="Par défaut"
-            hint="Choix du serveur"
-            selected={selected === null}
-            onClick={() => onSelect(null)}
-          />
-          {list.avatars.map((a) => (
+        <div
+          role="radiogroup"
+          aria-label="Visage de l’intervieweur"
+          className="grid max-h-[28rem] grid-cols-2 gap-3 overflow-y-auto p-0.5 sm:grid-cols-3 lg:grid-cols-4"
+        >
+          {avatars.map((a) => (
             <AvatarCard
               key={a.id}
               label={a.name}
-              hint={a.source === "custom" ? "Votre avatar" : undefined}
+              hint={a.note ?? AGENCY_TAVUS_FACES.find((f) => f.id === a.id)?.note}
               image={a.preview_url}
               selected={selected === a.id}
               onClick={() => onSelect({ id: a.id, name: a.name, preview_url: a.preview_url })}
@@ -398,10 +265,6 @@ function AvatarPicker({
           ))}
         </div>
       )}
-      <p className="text-xs text-muted-foreground">
-        Pour donner à l’intervieweur le visage d’un de vos recruteurs, créez un avatar personnalisé dans votre compte
-        LiveAvatar (vidéo de deux minutes et enregistrement de consentement) : il apparaîtra ici.
-      </p>
     </div>
   );
 }

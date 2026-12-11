@@ -121,15 +121,15 @@ export function ReportView({ report }: { report: InterviewReport }) {
 /** The conversation, as text. Audio and video were never recorded. */
 export function TranscriptView({ turns, persona }: { turns: TranscriptTurn[]; persona: string }) {
   return (
-    <Card>
-      <CardHeader>
+    <Card className="flex max-h-[min(70vh,40rem)] flex-col overflow-hidden lg:max-h-[calc(100vh-12rem)]">
+      <CardHeader className="shrink-0">
         <CardTitle className="display text-2xl font-semibold">Transcription</CardTitle>
         <CardDescription>
           {turns.length ? `${turns.length} prises de parole. Texte seulement, ni audio ni vidéo.` : "Aucune prise de parole enregistrée."}
         </CardDescription>
       </CardHeader>
       {turns.length > 0 && (
-        <CardContent>
+        <CardContent className="min-h-0 flex-1 overflow-y-auto pr-3">
           <ol className="space-y-3">
             {turns.map((turn) => {
               const agent = turn.role === "agent";

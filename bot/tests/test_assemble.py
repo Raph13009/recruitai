@@ -42,9 +42,10 @@ def test_assemble_includes_required_content():
     assert "Baulne" in text
     assert "CEGID" in text
     assert "SC-01" in text or "relations_clients" in text
-    # No Tavus-only mechanics in the assembled pack
+    # No Tavus-only mechanics in the assembled pack (end_call rewritten for Pipecat)
     assert "Phoenix" not in text
     assert "end_call" not in text
+    assert "cesse immédiatement de parler" in text or "fin de session" in text
     assert "<emotion" not in text
 
 

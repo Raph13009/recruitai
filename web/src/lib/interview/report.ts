@@ -44,6 +44,19 @@ export interface InterviewReport {
 
 const toFact = (f: Fact): ReportFact => ({ raw: f.raw, normalized: f.normalized });
 
+/** True when the factual section has almost nothing useful (typical Tavus tool gap). */
+export function reportDeclaredEmpty(report: InterviewReport): boolean {
+  const d = report.declared;
+  return (
+    !d.name &&
+    d.experience_sector.length === 0 &&
+    d.experience_tasks.length === 0 &&
+    !d.availability &&
+    !d.shift_preference &&
+    !d.salary_expectation
+  );
+}
+
 export function buildReport(input: {
   sessionId: string;
   candidateLabel: string;
@@ -55,6 +68,8 @@ export function buildReport(input: {
   job: JobBrief;
   memory: CandidateMemory;
   transcriptTurns: number;
+  /** Facts filled from transcript via Gemini when live tools did not record them. */
+  fromTranscript?: boolean;
   now?: Date;
 }): InterviewReport {
   const { job, memory } = input;
@@ -115,7 +130,8 @@ export function buildReport(input: {
     scoring: null,
     ranking: null,
     hiring_recommendation: null,
-    notice:
-      "Compte rendu factuel généré à partir des déclarations du candidat. Aucun score, classement ou recommandation d'embauche : la décision revient à un recruteur humain.",
+    notice: input.fromTranscript
+      ? "Compte rendu factuel extrait de la transcription (déclarations du candidat). Aucun score, classement ou recommandation d'embauche : la décision revient à un recruteur humain."
+      : "Compte rendu factuel généré à partir des déclarations du candidat. Aucun score, classement ou recommandation d'embauche : la décision revient à un recruteur humain.",
   };
 }

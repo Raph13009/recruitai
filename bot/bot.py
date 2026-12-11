@@ -62,7 +62,7 @@ load_dotenv(override=True)
 
 DEFAULT_OPENAI_MODEL = "gpt-4.1"
 DEFAULT_OPENAI_TTS_VOICE = "marin"
-DEFAULT_ELEVENLABS_VOICE = "XrExE9yKIg1WjnnlVkGX"
+DEFAULT_ELEVENLABS_VOICE = "k95HgrXsz0gsDRd9c0I3"
 
 MODE_ALIASES = {
     "reference": "reference",

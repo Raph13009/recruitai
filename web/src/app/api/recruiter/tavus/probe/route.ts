@@ -2,6 +2,7 @@ import { z } from "zod";
 import { fail, handleError, readJson, recruiterOr401 } from "@/lib/api";
 import { canManageAgency } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
+import { getDemoJobBrief } from "@/lib/job";
 import { createTavusInterviewSession, stopTavusConversation } from "@/lib/tavus/session";
 
 const bodySchema = z.object({
@@ -38,23 +39,7 @@ export async function POST(req: Request) {
       faceId: parsed.data.faceId,
       persona: "Camille",
       testMode: true,
-      job: {
-        agency: "Lab RecruitAI",
-        job_title: "Agent de quai",
-        job_title_spoken: "agent de quai",
-        location: "Lyon",
-        contract: "Intérim",
-        start_date: "2026-12-14",
-        start_date_fr: "14 décembre 2026",
-        start_date_rule: "next_monday",
-        salary_gross_hourly_eur: 12,
-        tasks: "Chargement et déchargement",
-        working_hours: ["6h-14h", "14h-22h"],
-        salary_note: "12 € brut / h",
-        experience: "Débutant accepté",
-        disclaimer: "",
-        interview_mode: "interim",
-      },
+      job: getDemoJobBrief(),
     });
     const initMs = Math.round(performance.now() - started);
     // test_mode conversations are already ended — still call end for hygiene.

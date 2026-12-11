@@ -3,19 +3,22 @@ import { z } from "zod";
 import { fail, handleError, readJson, recruiterOr401 } from "@/lib/api";
 import { canManageAgency } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
-import { labPersona } from "@/lib/lab/config";
+import { labJobBriefForPreference, labPersona } from "@/lib/lab/config";
 import { labMemoryReset } from "@/lib/lab/memory-store";
 import { findLabPipecatVoice } from "@/lib/pipecat/voices";
 import {
   createPipecatSessionInfo,
   pipecatModeFromEngine,
 } from "@/lib/pipecat/session";
+import { defaultLabTavusFaceId, isLabTavusFaceId } from "@/lib/tavus/faces-shared";
 import { LAB_COOKIE, parseLabPreference } from "@/lib/tavus/lab";
+import { isTavusQuotaError } from "@/lib/tavus/client";
+import { createTavusInterviewSession } from "@/lib/tavus/session";
 
 const bodySchema = z.object({ video: z.boolean().optional() });
 
 /**
- * Ephemeral Lab live mint — Pipecat only, audio only, no DB session.
+ * Ephemeral Lab live mint — Pipecat audio, or Tavus Full (Audrey / Thomas).
  */
 export async function POST(req: Request) {
   const auth = await recruiterOr401();
@@ -31,8 +34,42 @@ export async function POST(req: Request) {
 
   labMemoryReset();
   const persona = labPersona(lab);
+  const job = labJobBriefForPreference(lab);
+
+  if (lab.avatarProvider === "tavus") {
+    if (!env.tavusExperimental() || !env.tavusApiKey()) {
+      return fail("Tavus non configuré (TAVUS_API_KEY / TAVUS_EXPERIMENTAL).", 503);
+    }
+    const faceId = isLabTavusFaceId(lab.faceId) ? lab.faceId! : defaultLabTavusFaceId();
+    try {
+      const tavus = await createTavusInterviewSession({
+        mode: "full",
+        job,
+        persona,
+        faceId,
+        faceCatalog: "lab",
+      });
+      return Response.json({
+        engine: "tavus_full",
+        persona,
+        resumed: false,
+        tavus,
+        notice: "Tavus Full · Audrey / Thomas · minutes facturées hors test_mode.",
+      });
+    } catch (err) {
+      console.error("[lab/live] tavus failed", err);
+      if (isTavusQuotaError(err)) {
+        return fail(
+          "Minutes Tavus épuisées. Rechargez sur platform.tavus.io (Billing), puis réessayez.",
+          402,
+        );
+      }
+      return handleError(err);
+    }
+  }
+
   const mode = pipecatModeFromEngine(lab.engine);
-  if (!mode) return fail("Stack Lab non supportée (Pipecat uniquement).", 400);
+  if (!mode) return fail("Stack Lab non supportée.", 400);
   if (!env.pipecatReady()) return fail("Pipecat Lab désactivé (PIPECAT_READY).", 503);
 
   const voice = findLabPipecatVoice(lab.voiceId);

@@ -2,8 +2,8 @@
 
 import { useEffect, useState, type RefObject } from "react";
 import {
-  CaptionsIcon, CaptionsOffIcon, CheckIcon, KeyboardIcon, Loader2Icon, MicIcon, MicOffIcon, PhoneOffIcon,
-  RotateCcwIcon, SendIcon, VideoIcon, VideoOffIcon, Volume2Icon, XIcon,
+  CheckIcon, Loader2Icon, MicIcon, MicOffIcon, PhoneOffIcon,
+  RotateCcwIcon, VideoIcon, VideoOffIcon, Volume2Icon, XIcon,
 } from "lucide-react";
 import { AgencyBrandHeader } from "@/components/interview/agency-brand-header";
 import { Presence } from "@/components/interview/presence";
@@ -14,20 +14,13 @@ import {
   AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { Role } from "@/lib/client/engine";
 import { formatClock } from "@/lib/format";
 import { INTERVIEW_TOPICS, type InterviewProgress } from "@/lib/interview/progress";
 import { cn } from "@/lib/utils";
 
 /** "ready": connected, but the browser blocked the sound until the candidate clicks. */
 export type CallPhase = "connecting" | "ready" | "live" | "error";
-
-export interface Caption {
-  role: Role;
-  text: string;
-}
 
 export interface CallRoomProps {
   /** Hidden until the candidate joins, but mounted so the video element exists at click time. */
@@ -38,25 +31,21 @@ export interface CallRoomProps {
   /** The agency's logo, shown instead of the product mark. */
   logoUrl: string | null;
   jobTitle: string;
-  demo: boolean;
   /** Receives the avatar stream. */
   videoRef: RefObject<HTMLVideoElement | null>;
   videoActive: boolean;
   agentSpeaking: boolean;
   candidateSpeaking: boolean;
   getAgentLevel: () => number;
-  caption: Caption | null;
   progress: InterviewProgress;
   notice: string | null;
   error: string | null;
   startedAt: number | null;
   micMuted: boolean;
-  /** The candidate joined without a mic and answers in writing. */
-  typedReplies: boolean;
   cameraStream: MediaStream | null;
+  cameraRequesting?: boolean;
   onToggleMic: () => void;
   onToggleCamera: () => void;
-  onSendText: (text: string) => void;
   onDismissNotice: () => void;
   onStartSpeaking: () => void;
   onRetry: () => void;
@@ -65,18 +54,10 @@ export interface CallRoomProps {
 
 /** The video-call screen, on Raphaël's paper. Only the avatar's video sits on an ink tile. */
 export function CallRoom({
-  visible, phase, persona, agency, logoUrl, jobTitle, demo, videoRef, videoActive, agentSpeaking, candidateSpeaking,
-  getAgentLevel, caption, progress, notice, error, startedAt, micMuted, typedReplies, cameraStream, onToggleMic,
-  onToggleCamera, onSendText, onDismissNotice, onStartSpeaking, onRetry, onLeave,
+  visible, phase, persona, agency, logoUrl, jobTitle, videoRef, videoActive, agentSpeaking, candidateSpeaking,
+  getAgentLevel, progress, notice, error, startedAt, micMuted, cameraStream,
+  cameraRequesting, onToggleMic, onToggleCamera, onDismissNotice, onStartSpeaking, onRetry, onLeave,
 }: CallRoomProps) {
-  const [captionsOn, setCaptionsOn] = useState(true);
-  const [typing, setTyping] = useState(demo || typedReplies);
-  // Joining without a mic opens the answer box (the room is mounted before the candidate chooses).
-  const [typingFor, setTypingFor] = useState(typedReplies);
-  if (typedReplies !== typingFor) {
-    setTypingFor(typedReplies);
-    if (typedReplies) setTyping(true);
-  }
   const elapsed = useElapsed(startedAt);
 
   return (
@@ -160,18 +141,6 @@ export function CallRoom({
             </div>
           )}
 
-          {captionsOn && caption && phase === "live" && (
-            <p
-              aria-live="polite"
-              className="absolute inset-x-4 bottom-5 mx-auto w-fit max-w-2xl rounded-xl bg-ink/80 px-4 py-2.5 text-center text-base leading-snug text-white backdrop-blur sm:bottom-6 sm:text-lg"
-            >
-              <span className="mr-2 text-xs font-semibold uppercase tracking-wider text-white/60">
-                {caption.role === "agent" ? persona : "Vous"}
-              </span>
-              {tail(caption.text)}
-            </p>
-          )}
-
           <SelfView
             stream={cameraStream}
             muted={micMuted}
@@ -222,38 +191,29 @@ export function CallRoom({
         </div>
       </main>
 
-      {typing && phase === "live" && <TypeAnswer persona={persona} autoFocus={typedReplies} onSend={onSendText} />}
-
       <footer className="flex items-center justify-center gap-2 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 sm:gap-3">
         <ControlButton
-          label={micMuted ? (typedReplies ? "Activer le micro" : "Réactiver le micro") : "Couper le micro"}
+          label={micMuted ? "Réactiver le micro" : "Couper le micro"}
           active={!micMuted}
-          danger={micMuted && !typedReplies}
+          danger={micMuted}
           onClick={onToggleMic}
           disabled={phase !== "live"}
         >
           {micMuted ? <MicOffIcon /> : <MicIcon />}
         </ControlButton>
         <ControlButton
-          label={cameraStream ? "Couper la caméra" : "Activer la caméra"}
+          label={
+            cameraRequesting
+              ? "Activation de la caméra…"
+              : cameraStream
+                ? "Couper la caméra"
+                : "Activer la caméra"
+          }
           active={cameraStream !== null}
           onClick={onToggleCamera}
+          disabled={cameraRequesting}
         >
-          {cameraStream ? <VideoIcon /> : <VideoOffIcon />}
-        </ControlButton>
-        <ControlButton
-          label={captionsOn ? "Masquer les sous-titres" : "Afficher les sous-titres"}
-          active={captionsOn}
-          onClick={() => setCaptionsOn((on) => !on)}
-        >
-          {captionsOn ? <CaptionsIcon /> : <CaptionsOffIcon />}
-        </ControlButton>
-        <ControlButton
-          label={typing ? "Fermer la saisie" : "Répondre par écrit"}
-          active={typing}
-          onClick={() => setTyping((on) => !on)}
-        >
-          <KeyboardIcon />
+          {cameraRequesting ? <Loader2Icon className="animate-spin" /> : cameraStream ? <VideoIcon /> : <VideoOffIcon />}
         </ControlButton>
 
         <AlertDialog>
@@ -290,14 +250,6 @@ export function CallRoom({
       </footer>
     </div>
   );
-}
-
-/** The end of a long caption: what is being said now matters more than how the sentence began. */
-function tail(text: string, max = 150): string {
-  if (text.length <= max) return text;
-  const cut = text.slice(-max);
-  const space = cut.indexOf(" ");
-  return `… ${space >= 0 ? cut.slice(space + 1) : cut}`;
 }
 
 function useElapsed(startedAt: number | null): number {
@@ -348,43 +300,5 @@ function ControlButton({
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
-  );
-}
-
-function TypeAnswer({
-  persona,
-  autoFocus,
-  onSend,
-}: {
-  persona: string;
-  autoFocus?: boolean;
-  onSend: (text: string) => void;
-}) {
-  const [text, setText] = useState("");
-  return (
-    <form
-      className="mx-auto mt-3 flex w-full max-w-2xl items-center gap-2 px-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const clean = text.trim();
-        if (!clean) return;
-        onSend(clean);
-        setText("");
-      }}
-    >
-      <Input
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        maxLength={500}
-        placeholder={`Écrire une réponse à ${persona}…`}
-        aria-label="Votre réponse écrite"
-        className="h-11 rounded-full bg-card px-4"
-        autoComplete="off"
-        autoFocus={autoFocus}
-      />
-      <Button type="submit" size="icon-lg" className="size-11 shrink-0 rounded-full" disabled={!text.trim()} aria-label="Envoyer">
-        <SendIcon />
-      </Button>
-    </form>
   );
 }

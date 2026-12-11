@@ -26,20 +26,17 @@ Stacks dérivées :
 
 ## 3. Faces testables (compte réel)
 
-Préférées (disponibles sur la clé actuelle) :
+Lab (uniquement) :
 
-- Joyce `r4b03c679d42`
 - Audrey `r8fbdfb197a8`
-- Brooke `rc8992fe8e8e`
-- Lee `r8495a788aa1`
-- Emily `r12de861fc9f`
+- Thomas `rff4f230c435`
 
-Liste complète via `GET /api/recruiter/tavus/faces`.
+Via `GET /api/recruiter/tavus/faces` (liste Lab restreinte).
 
 ## 4. Voix française
 
 - Full Pipeline : `languages: ["fr"]` + TTS `tavus-auto` (voix liée à la Face / stock).  
-- À A/B : Faces Joyce / Audrey / Brooke avec français forcé.  
+- À A/B : Faces Joyce / Audrey / Lee avec français forcé.  
 - OpenAI Realtime (Echo) : voix OpenAI (`coral` / `shimmer` / …) — accent US possible ; le Full Pipeline Tavus est en général meilleur en FR.
 
 ## 5. Latences

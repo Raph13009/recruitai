@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { mergeExtractedFacts, memoryNeedsTranscriptEnrichment } from "@/lib/interview/facts-merge";
 import { applyFact, emptyMemory, missingFields } from "@/lib/interview/memory";
 import { progressOf } from "@/lib/interview/progress";
 import { buildOpeningLine, buildResumeNote, buildSystemInstruction, ofJob, ofName, renderDisclosure } from "@/lib/interview/prompt";
-import { buildReport } from "@/lib/interview/report";
+import { buildReport, reportDeclaredEmpty } from "@/lib/interview/report";
 import { answerJobQuestion } from "@/lib/interview/tools";
-import { formatFrDate, getDemoJobFacts, isIsoDate, nextMonday, resolveStartDate, toJobBrief } from "@/lib/job";
+import { formatFrDate, isIsoDate, nextMonday, resolveStartDate } from "@/lib/job";
+import { testLogisticsBrief } from "@/lib/job.test-fixture";
 
 const TODAY = "2026-11-17";
-const job = toJobBrief(getDemoJobFacts(), TODAY);
+const job = testLogisticsBrief(TODAY);
 const HOURS = job.working_hours;
 
 describe("job dates", () => {
@@ -105,5 +107,32 @@ describe("tools and report", () => {
     expect(report.scoring).toBeNull();
     expect(report.ranking).toBeNull();
     expect(report.hiring_recommendation).toBeNull();
+  });
+
+  it("merges transcript facts into empty memory without inventing", () => {
+    expect(memoryNeedsTranscriptEnrichment(emptyMemory())).toBe(true);
+    const merged = mergeExtractedFacts(
+      emptyMemory(),
+      [
+        { field: "name", raw: "Raphaël", normalized: "Raphaël" },
+        { field: "experience_sector", raw: "comptabilité cabinet", normalized: "comptabilité" },
+      ],
+      HOURS,
+    );
+    expect(merged.name?.normalized).toBe("Raphaël");
+    expect(merged.experience_sector[0]?.raw).toContain("comptabilité");
+    expect(memoryNeedsTranscriptEnrichment(merged)).toBe(false);
+    const report = buildReport({
+      sessionId: "s2",
+      candidateLabel: "C-2",
+      isSynthetic: false,
+      mode: "avatar",
+      memory: merged,
+      transcriptTurns: 10,
+      job,
+      fromTranscript: true,
+    });
+    expect(reportDeclaredEmpty(report)).toBe(false);
+    expect(report.notice).toContain("transcription");
   });
 });

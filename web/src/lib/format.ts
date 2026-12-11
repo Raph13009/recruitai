@@ -10,6 +10,16 @@ export const formatShortDate = (iso: string) =>
 /** 12.5 -> "12,50 €" */
 export const formatEur = (amount: number) => `${amount.toFixed(2).replace(".", ",")} €`;
 
+/** Salaire affiché sur les Postes ; « — » si non renseigné dans la fiche. */
+export function formatJobSalary(brief: {
+  salary_gross_hourly_eur: number;
+  salary_note?: string;
+}): string {
+  const note = (brief.salary_note ?? "").toLowerCase();
+  if (note.includes("non renseign") || brief.salary_gross_hourly_eur <= 1) return "—";
+  return `${formatEur(brief.salary_gross_hourly_eur)} /h`;
+}
+
 /** 312 -> "5 min 12 s", 45 -> "45 s" */
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));

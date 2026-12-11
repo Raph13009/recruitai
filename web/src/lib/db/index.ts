@@ -78,6 +78,8 @@ export const markStarted: StoreApi["markStarted"] = (...a) => store().markStarte
 export const recordFact: StoreApi["recordFact"] = (...a) => store().recordFact(...a);
 export const appendTranscript: StoreApi["appendTranscript"] = (...a) => store().appendTranscript(...a);
 export const completeSession: StoreApi["completeSession"] = (...a) => store().completeSession(...a);
+export const enrichSparseSessionReports: StoreApi["enrichSparseSessionReports"] = (...a) =>
+  store().enrichSparseSessionReports(...a);
 
 export async function toCandidatePayload(
   token: string,

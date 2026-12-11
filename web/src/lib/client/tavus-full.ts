@@ -34,13 +34,22 @@ type DailyParticipant = {
   };
 };
 
+/** Candidate wants to stop — hang up after the agent's short goodbye. */
+const CANDIDATE_LEAVE =
+  /\b(je dois (y )?aller|je (dois|vais) partir|on se revoit|on se rappelle|raccroch|mettre un terme|stop(pe)? (l['’]?appel|l['’]?entretien)|termine(r|z)? (l['’]?appel|l['’]?entretien)|bye\b|à plus|a plus tard|au revoir)\b/i;
+
+/** Agent has said goodbye — force hang-up even if end_call tool was skipped. */
+const AGENT_FAREWELL =
+  /\b(au revoir|bonne (journée|soirée|continuation)|à bientôt|je vous souhaite)\b/i;
+
 /**
  * Tavus Full Pipeline: Daily room hosts STT/LLM/TTS/Face.
- * RecruitAI keeps transcript + memory via app-message tool/utterance events when available.
+ * Hang-up must actually end the Tavus conversation (API /end) and leave Daily.
  */
 export class TavusFullEngine implements InterviewEngine {
   readonly kind = "tavus" as const;
   private call: DailyCall | null = null;
+  private conversationId: string | null = null;
   private closing = false;
   private muted = false;
   private videoActive = false;
@@ -48,6 +57,9 @@ export class TavusFullEngine implements InterviewEngine {
   private buffers: Record<Role, string> = { agent: "", candidate: "" };
   private saveQueue: Promise<unknown> = Promise.resolve();
   private agentSpeaking = false;
+  /** Candidate asked to leave — hang up after the next agent farewell (or timeout). */
+  private leaveRequested = false;
+  private hangupTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly sessionToken: string,
@@ -60,6 +72,7 @@ export class TavusFullEngine implements InterviewEngine {
   }
 
   async connect(info: TavusFullInfo, opts: { micEnabled?: boolean } = {}): Promise<void> {
+    this.conversationId = info.conversation_id;
     const Daily = (await import("@daily-co/daily-js")).default;
     const call = Daily.createCallObject({
       subscribeToTracksAutomatically: true,
@@ -82,7 +95,8 @@ export class TavusFullEngine implements InterviewEngine {
       if (!this.closing) this.handlers.onError(msg);
     });
     call.on("left-meeting", () => {
-      if (!this.closing) this.handlers.onError("La conversation Tavus s'est terminée.");
+      if (this.closing) return;
+      void this.hangUp({ notifyServer: true });
     });
 
     await call.join({
@@ -119,10 +133,11 @@ export class TavusFullEngine implements InterviewEngine {
     const clean = text.trim();
     if (!clean || !this.call) return;
     this.emitTurn("candidate", clean);
-    // Echo/respond interaction for typed answers in full pipeline.
+    this.noteCandidateText(clean);
     this.call.sendAppMessage({
       message_type: "conversation",
       event_type: "conversation.respond",
+      conversation_id: this.conversationId,
       properties: { text: clean },
     });
   }
@@ -136,11 +151,76 @@ export class TavusFullEngine implements InterviewEngine {
   }
 
   close() {
+    this.clearHangupTimer();
+    void this.hangUp({ notifyServer: true, completeSession: false });
+  }
+
+  private clearHangupTimer() {
+    if (this.hangupTimer) {
+      clearTimeout(this.hangupTimer);
+      this.hangupTimer = null;
+    }
+  }
+
+  /** Schedule a hard hang-up (Tavus /end + leave Daily). */
+  private scheduleHangUp(delayMs: number) {
     if (this.closing) return;
+    this.clearHangupTimer();
+    this.hangupTimer = setTimeout(() => {
+      this.hangupTimer = null;
+      void this.hangUp({ notifyServer: true });
+    }, delayMs);
+  }
+
+  private noteCandidateText(text: string) {
+    if (this.closing || !CANDIDATE_LEAVE.test(text)) return;
+    this.leaveRequested = true;
+    // If the agent never says goodbye / never calls end_call, still cut after a short window.
+    this.scheduleHangUp(12_000);
+  }
+
+  private noteAgentText(text: string, final: boolean) {
+    if (this.closing || !final) return;
+    const farewell = AGENT_FAREWELL.test(text);
+    if (this.leaveRequested && farewell) {
+      // Candidate asked to leave + agent said goodbye → cut after audio finishes.
+      this.scheduleHangUp(1_200);
+      return;
+    }
+    if (farewell && /\bau revoir\b/i.test(text)) {
+      // Normal closing with "au revoir" — force end even without end_call tool.
+      this.scheduleHangUp(2_000);
+    }
+  }
+
+  private async hangUp(opts: { notifyServer?: boolean; completeSession?: boolean } = {}) {
+    const completeSession = opts.completeSession !== false;
+    if (this.closing) {
+      if (completeSession) this.fireEnd();
+      return;
+    }
     this.closing = true;
+    this.clearHangupTimer();
     this.flush();
+
+    const conversationId = this.conversationId;
+
+    // 1) End Tavus conversation first so the replica actually disconnects (minutes stop).
+    if (opts.notifyServer !== false && conversationId) {
+      try {
+        await postJson(sessionApi(this.sessionToken, "tavus-end"), { conversation_id: conversationId });
+      } catch {
+        /* still leave Daily */
+      }
+    }
+
+    // 2) Leave Daily room.
     try {
-      void this.call?.leave();
+      await this.call?.leave();
+    } catch {
+      /* ignore */
+    }
+    try {
       this.call?.destroy();
     } catch {
       /* ignore */
@@ -149,6 +229,7 @@ export class TavusFullEngine implements InterviewEngine {
     if (this.videoEl) {
       this.videoEl.srcObject = null;
     }
+    if (completeSession) this.fireEnd();
   }
 
   private attachRemoteMedia() {
@@ -173,6 +254,8 @@ export class TavusFullEngine implements InterviewEngine {
     if (!raw || typeof raw !== "object") return;
     const msg = raw as {
       event_type?: string;
+      message_type?: string;
+      conversation_id?: string;
       properties?: Record<string, unknown>;
     };
     const type = msg.event_type ?? "";
@@ -186,9 +269,11 @@ export class TavusFullEngine implements InterviewEngine {
       this.caption(role, text);
       if (type === "conversation.utterance") {
         this.flush(role);
+        if (role === "candidate") this.noteCandidateText(text);
         if (role === "agent") {
           this.agentSpeaking = false;
           this.handlers.onAgentSpeaking(false);
+          this.noteAgentText(text, true);
         }
       } else if (role === "agent") {
         this.handlers.onAgentSpeaking(true);
@@ -196,12 +281,29 @@ export class TavusFullEngine implements InterviewEngine {
       return;
     }
 
-    if (type === "conversation.toolcall" || type === "conversation.tool_call") {
-      const name = String(props.name ?? props.tool_name ?? "");
+    if (
+      type === "conversation.toolcall" ||
+      type === "conversation.tool_call" ||
+      type === "conversation.replica_tool_call"
+    ) {
+      const name = String(
+        props.name ?? props.tool_name ?? props.function_name ?? (props.tool as { name?: string } | undefined)?.name ?? "",
+      );
       const callId = String(props.tool_call_id ?? props.call_id ?? crypto.randomUUID());
       const argsRaw = props.arguments ?? props.args ?? {};
       const args = typeof argsRaw === "string" ? safeJson(argsRaw) : (argsRaw as Record<string, unknown>);
       await this.runTool(callId, name, args);
+      return;
+    }
+
+    if (
+      type === "conversation.shutdown" ||
+      type === "system.shutdown" ||
+      type.includes("conversation.ended") ||
+      type.includes("replica.left") ||
+      type === "conversation.overlay_closed"
+    ) {
+      void this.hangUp({ notifyServer: true });
       return;
     }
 
@@ -217,7 +319,29 @@ export class TavusFullEngine implements InterviewEngine {
     }
   }
 
+  private sendToolResult(callId: string, output: string) {
+    this.call?.sendAppMessage({
+      message_type: "conversation",
+      event_type: "conversation.tool_result",
+      conversation_id: this.conversationId,
+      properties: {
+        tool_call_id: callId,
+        output,
+        status: "success",
+      },
+    });
+  }
+
   private async runTool(callId: string, name: string, args: Record<string, unknown>) {
+    const hangup = name === "end_call" || name === "end_interview";
+
+    if (hangup) {
+      // Tavus expects `output` (not `result`) + conversation_id to resolve the system tool.
+      this.sendToolResult(callId, "Appel terminé.");
+      this.scheduleHangUp(900);
+      return;
+    }
+
     let output = "Impossible d'enregistrer cette information pour le moment.";
     try {
       const res = await fetch(sessionApi(this.sessionToken, "memory"), {
@@ -232,14 +356,7 @@ export class TavusFullEngine implements InterviewEngine {
     } catch {
       /* keep default */
     }
-    this.call?.sendAppMessage({
-      message_type: "conversation",
-      event_type: "conversation.tool_result",
-      properties: { tool_call_id: callId, result: output },
-    });
-    if (name === "end_interview") {
-      setTimeout(() => this.fireEnd(), 1500);
-    }
+    this.sendToolResult(callId, output);
   }
 
   private caption(role: Role, chunk: string) {

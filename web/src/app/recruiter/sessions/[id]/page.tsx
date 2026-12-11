@@ -14,7 +14,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { requireRecruiter } from "@/lib/auth/dal";
-import { durationSeconds, getAgency, getJob, getSession, getTranscript, listReports } from "@/lib/db";
+import {
+  durationSeconds,
+  enrichSparseSessionReports,
+  getAgency,
+  getJob,
+  getSession,
+  getTranscript,
+  listReports,
+} from "@/lib/db";
 import { formatDateTime, formatDuration } from "@/lib/format";
 
 export const metadata = { title: "Compte rendu" };
@@ -44,6 +52,10 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
   const [{ id }, recruiter] = await Promise.all([params, requireRecruiter()]);
   const session = await getSession(recruiter.agency.id, id);
   if (!session) notFound();
+  // Backfill empty factual reports from transcript (Gemini) when live tools recorded nothing.
+  await enrichSparseSessionReports(recruiter.agency.id, session.id).catch((err) => {
+    console.error("[session] enrichSparseSessionReports failed", err);
+  });
   const [job, reports, transcript, agency] = await Promise.all([
     getJob(recruiter.agency.id, session.job_id),
     listReports(session.id),

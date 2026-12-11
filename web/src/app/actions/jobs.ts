@@ -5,9 +5,11 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { text, type FormState } from "@/app/actions/form-state";
 import { requireOwner } from "@/lib/auth/dal";
-import { setJobStatus, upsertJob } from "@/lib/db";
+import { getJob, setJobStatus, upsertJob } from "@/lib/db";
 import { formatEur } from "@/lib/format";
 import { isIsoDate, jobFactsSchema } from "@/lib/job";
+import { loadPackSectionSnapshots } from "@/lib/prompt-packs/assemble";
+import { PROMPT_SECTION_KEYS, sanitizePromptOverrides } from "@/lib/prompt-packs/sections";
 
 const formSchema = z.object({
   job_title: z.string().min(2, "Donnez un intitulé au poste.").max(120),
@@ -85,4 +87,88 @@ export async function changeJobStatus(formData: FormData): Promise<void> {
   if (!status.success) return;
   await setJobStatus(recruiter.agency.id, text(formData, "id"), status.data);
   refresh();
+}
+
+/** Updates only the job title (kept in sync on facts.job_title). */
+export async function saveJobTitle(_previous: FormState, formData: FormData): Promise<FormState> {
+  const recruiter = await requireOwner();
+  const id = text(formData, "id");
+  const title = text(formData, "job_title");
+  const values = { job_title: title };
+  if (!id) return { error: "Poste introuvable.", values };
+  if (title.length < 2 || title.length > 120) {
+    return { fieldErrors: { job_title: "Intitulé entre 2 et 120 caractères." }, values, error: "Corrigez l’intitulé." };
+  }
+  const existing = await getJob(recruiter.agency.id, id);
+  if (!existing) return { error: "Ce poste est introuvable.", values };
+  const facts = jobFactsSchema.parse({
+    ...existing.facts,
+    job_title: title,
+  });
+  const job = await upsertJob(recruiter.agency.id, { id, facts, status: existing.status });
+  if (!job) return { error: "Enregistrement impossible.", values };
+  refresh();
+  return { ok: true, message: "Titre enregistré.", values: { job_title: title } };
+}
+
+/**
+ * Saves versioned prompt section overrides for a pack-backed job.
+ * Only known section keys are accepted — the assembly order stays intact.
+ */
+export async function saveJobPrompt(_previous: FormState, formData: FormData): Promise<FormState> {
+  const recruiter = await requireOwner();
+  const id = text(formData, "id");
+  if (!id) return { error: "Poste introuvable." };
+
+  const existing = await getJob(recruiter.agency.id, id);
+  if (!existing) return { error: "Ce poste est introuvable." };
+  if (!existing.facts.prompt_pack_id && !existing.facts.scenario_id) {
+    return { error: "Ce poste n’a pas de système de prompts éditable." };
+  }
+
+  const resetAll = formData.get("reset_all") === "1";
+  const values: Record<string, string> = {};
+  let overrides = undefined as ReturnType<typeof sanitizePromptOverrides>;
+
+  if (!resetAll) {
+    const packId = existing.facts.prompt_pack_id ?? existing.facts.scenario_id;
+    const snapshot = packId ? loadPackSectionSnapshots(packId) : null;
+    if (!snapshot) return { error: "Pack de prompts introuvable." };
+
+    const opening = String(formData.get("opening_template") ?? "");
+    values.opening_template = opening;
+    const sections: Record<string, string> = {};
+    for (const key of PROMPT_SECTION_KEYS) {
+      const body = String(formData.get(`section_${key}`) ?? "");
+      values[`section_${key}`] = body;
+      const def = snapshot.sections.find((s) => s.key === key)?.defaultBody.trim() ?? "";
+      const trimmed = body.trim();
+      // Only persist a section when it differs from the pack default — keeps assembly stable.
+      if (trimmed && trimmed !== def) sections[key] = body;
+    }
+    const openingTrimmed = opening.trim();
+    const openingOverride =
+      openingTrimmed && openingTrimmed !== snapshot.defaultOpeningTemplate.trim()
+        ? openingTrimmed
+        : undefined;
+    overrides = sanitizePromptOverrides({
+      v: 1,
+      opening_template: openingOverride,
+      sections: Object.keys(sections).length ? sections : undefined,
+    });
+  }
+
+  const facts = jobFactsSchema.parse({
+    ...existing.facts,
+    prompt_overrides: overrides,
+  });
+
+  const job = await upsertJob(recruiter.agency.id, { id, facts, status: existing.status });
+  if (!job) return { error: "Enregistrement impossible.", values };
+  refresh();
+  return {
+    ok: true,
+    message: resetAll ? "Prompts rétablis sur le pack d’origine." : "Système de prompts enregistré.",
+    values,
+  };
 }

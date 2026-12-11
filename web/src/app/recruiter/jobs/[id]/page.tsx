@@ -1,9 +1,10 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { LockIcon, MessagesSquareIcon, PencilIcon, UnlockIcon } from "lucide-react";
+import { LockIcon, MessagesSquareIcon, UnlockIcon } from "lucide-react";
 import { changeJobStatus } from "@/app/actions/jobs";
 import { InviteCandidate } from "@/components/recruiter/invite-candidate";
+import { JobInterviewContentButton } from "@/components/recruiter/job-interview-content";
+import { JobTitleInline } from "@/components/recruiter/job-title-inline";
 import { PageBody, PageHeader, PageIntro, PageSkeleton } from "@/components/recruiter/page-header";
 import { SessionsTable } from "@/components/recruiter/sessions-table";
 import { JobStatusBadge } from "@/components/recruiter/status-badge";
@@ -14,8 +15,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { canManageJobs } from "@/lib/auth/permissions";
 import { requireRecruiter } from "@/lib/auth/dal";
-import { getJob, jobBrief, listSessions } from "@/lib/db";
-import { formatEur } from "@/lib/format";
+import { getAgency, getJob, jobBrief, listSessions } from "@/lib/db";
+import { formatJobSalary } from "@/lib/format";
+import { DEFAULT_PERSONA } from "@/lib/interview/prompt";
+import { loadPackSectionSnapshots } from "@/lib/prompt-packs/assemble";
+import { getPromptPack } from "@/lib/prompt-packs/registry";
 
 export const metadata = { title: "Poste" };
 
@@ -34,19 +38,30 @@ export default function JobPage({ params }: PageProps<"/recruiter/jobs/[id]">) {
 
 async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "params">) {
   const [{ id }, recruiter] = await Promise.all([params, requireRecruiter()]);
-  const job = await getJob(recruiter.agency.id, id);
+  const [job, agency, sessions] = await Promise.all([
+    getJob(recruiter.agency.id, id),
+    getAgency(recruiter.agency.id),
+    listSessions(recruiter.agency.id, { jobId: id }),
+  ]);
   if (!job) notFound();
   const brief = jobBrief(job);
-  const sessions = await listSessions(recruiter.agency.id, { jobId: job.id });
   const open = job.status === "open";
   const manageJobs = canManageJobs(recruiter.role);
+
+  const packId = brief.prompt_pack_id ?? brief.scenario_id;
+  const pack = getPromptPack(packId);
+  const persona = agency?.interviewer?.persona_name?.trim() || DEFAULT_PERSONA;
+  const snapshot = pack ? loadPackSectionSnapshots(pack, brief.prompt_overrides) : null;
+  const openingLine = snapshot
+    ? snapshot.openingTemplate.replaceAll("{persona}", persona)
+    : "";
 
   const facts: [string, string][] = [
     ["Lieu", brief.location],
     ["Contrat", brief.contract],
     ["Début", brief.start_date_fr],
     ["Horaires", brief.working_hours.join(" ou ")],
-    ["Salaire", `${formatEur(brief.salary_gross_hourly_eur)} brut de l’heure`],
+    ["Salaire", formatJobSalary(brief)],
     ["Tâches", brief.tasks],
     ["Expérience", brief.experience],
   ];
@@ -54,7 +69,9 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
   return (
     <>
       <PageIntro
-        title={job.title}
+        title={
+          manageJobs ? <JobTitleInline jobId={job.id} title={job.title} /> : job.title
+        }
         description={
           <span className="flex flex-wrap items-center gap-2">
             <JobStatusBadge status={job.status} />
@@ -64,21 +81,14 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
         }
         actions={
           manageJobs ? (
-            <>
-              <Button asChild variant="outline">
-                <Link href={`/recruiter/jobs/${job.id}/edit`}>
-                  <PencilIcon /> Modifier
-                </Link>
+            <form action={changeJobStatus}>
+              <input type="hidden" name="id" value={job.id} />
+              <input type="hidden" name="status" value={open ? "closed" : "open"} />
+              <Button type="submit" variant={open ? "outline" : "default"}>
+                {open ? <LockIcon /> : <UnlockIcon />}
+                {open ? "Fermer le poste" : "Ouvrir le poste"}
               </Button>
-              <form action={changeJobStatus}>
-                <input type="hidden" name="id" value={job.id} />
-                <input type="hidden" name="status" value={open ? "closed" : "open"} />
-                <Button type="submit" variant={open ? "outline" : "default"}>
-                  {open ? <LockIcon /> : <UnlockIcon />}
-                  {open ? "Fermer le poste" : "Ouvrir le poste"}
-                </Button>
-              </form>
-            </>
+            </form>
           ) : undefined
         }
       />
@@ -96,7 +106,9 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
               ) : (
                 <Alert>
                   <LockIcon />
-                  <AlertDescription>Ce poste n’accepte pas de nouveaux entretiens. Ouvrez-le pour inviter un candidat.</AlertDescription>
+                  <AlertDescription>
+                    Ce poste n’accepte pas de nouveaux entretiens. Ouvrez-le pour inviter un candidat.
+                  </AlertDescription>
                 </Alert>
               )}
             </CardContent>
@@ -108,7 +120,9 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
               <CardDescription>
                 {sessions.length} invitation{sessions.length > 1 ? "s" : ""} ·{" "}
                 {sessions.filter((s) => s.status === "completed" && s.end_reason !== "left").length} terminé
-                {sessions.filter((s) => s.status === "completed" && s.end_reason !== "left").length > 1 ? "s" : ""}
+                {sessions.filter((s) => s.status === "completed" && s.end_reason !== "left").length > 1
+                  ? "s"
+                  : ""}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -129,12 +143,12 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
           </Card>
         </div>
 
-        <Card className="h-fit lg:sticky lg:top-20">
+        <Card className="h-fit space-y-0 lg:sticky lg:top-20">
           <CardHeader>
             <CardTitle className="text-lg">Fiche du poste</CardTitle>
             <CardDescription>La seule source d’information de l’intervieweur.</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             <dl className="divide-y text-sm">
               {facts.map(([label, value]) => (
                 <div key={label} className="grid grid-cols-[6.5rem_1fr] gap-3 py-2.5">
@@ -143,6 +157,9 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
                 </div>
               ))}
             </dl>
+            {snapshot && (
+              <JobInterviewContentButton openingLine={openingLine} sections={snapshot.sections} />
+            )}
           </CardContent>
         </Card>
       </div>

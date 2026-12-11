@@ -1,6 +1,7 @@
 import type { CandidateMemory } from "@/lib/interview/memory";
 import type { JobBrief } from "@/lib/job";
 import { voiceGender } from "@/lib/interview/voices";
+import { getPromptPack } from "@/lib/prompt-packs/registry";
 
 export const DEFAULT_PERSONA = "Camille";
 
@@ -39,8 +40,14 @@ function firstQuestion(job: JobBrief): string {
 /**
  * Short natural opening: identity + job title + first question. Spoken once.
  * Disclosure stays on the lobby screen, not in this line.
+ * Prompt packs use their pack-specific opening template.
  */
 export function buildOpeningLine(job: JobBrief, persona: string = DEFAULT_PERSONA): string {
+  const pack = getPromptPack(job.prompt_pack_id ?? job.scenario_id);
+  if (pack) {
+    const template = job.prompt_overrides?.opening_template?.trim() || pack.openingTemplate;
+    return template.replaceAll("{persona}", persona.trim() || "Audrey");
+  }
   const title = spokenTitle(job);
   const de = /^[aeiouyàâäéèêëîïôöùûüh]/.test(title) ? "d'" : "de ";
   return (
@@ -200,8 +207,8 @@ Premier entretien oral (~5 à 10 minutes) pour l'agence d'intérim ${job.agency}
 }
 
 /**
- * Full system instruction for Gemini Live / OpenAI Realtime / Tavus conversational_context.
- * Structure aligned with Tavus prompting guide + Andrea-style sections (sans Slide Presenter).
+ * Built-in system instruction (Gemini / OpenAI / Tavus fallback).
+ * Prompt packs use `resolveSystemInstruction` (server) which assembles bot/interview_config.
  */
 export function buildSystemInstruction(
   job: JobBrief,

@@ -25,9 +25,16 @@ import type {
 import { env } from "@/lib/env";
 import { applyFact, emptyMemory, type CandidateMemory, type FactInput } from "@/lib/interview/memory";
 import { AI_DISCLOSURE_TEMPLATE, DEFAULT_PERSONA } from "@/lib/interview/prompt";
-import { buildReport } from "@/lib/interview/report";
+import { buildReport, reportDeclaredEmpty } from "@/lib/interview/report";
+import { buildReportWithTranscriptEnrichment } from "@/lib/interview/report-memory";
 import { getDemoJobFacts, toJobBrief, type JobFacts } from "@/lib/job";
-import { requireScenario, scenarioResourceIds, scenarioToJobFacts, starterJobFacts } from "@/lib/scenarios";
+import { syncPromptPackJobs as runPromptPackSync } from "@/lib/db/sync-prompt-pack-jobs";
+import {
+  isLegacyStarterJob,
+  requireScenario,
+  scenarioResourceIds,
+  scenarioToJobFacts,
+} from "@/lib/scenarios";
 
 /** Credentials stay in this store; the rest of the app only ever sees `Recruiter`. */
 type StoredRecruiter = Recruiter & { password_hash: string };
@@ -142,7 +149,7 @@ function seed(): Store {
     password_hash: hashPassword(DEMO_ACCOUNT.password),
     created_at: t,
   };
-  const facts = getDemoJobFacts();
+  const facts = { ...getDemoJobFacts(), agency: agency.name };
   const job: Job = {
     id: DEMO_IDS.job, agency_id: agency.id, title: facts.job_title, location: facts.location,
     status: "open", facts, created_at: t, updated_at: t,
@@ -175,51 +182,44 @@ function seedSyntheticCandidates(store: Store, job: Job, config: InterviewConfig
     facts: FactInput[]; lines: [TranscriptRole, string][];
   }[] = [
     {
-      token: "demo-lea-martin", label: "Léa Martin (synthétique)", startedAgo: 190, minutes: 5,
+      token: "demo-lea-martin", label: "Léa Martin (synthétique)", startedAgo: 190, minutes: 8,
       facts: [
         { field: "name", raw: "Je m'appelle Léa Martin", normalized: "Léa" },
-        { field: "experience_sector", raw: "J'ai travaillé en restauration, en salle", normalized: "restauration" },
+        { field: "experience_sector", raw: "Deux ans en cabinet, révision et déclarations", normalized: "expertise comptable" },
+        { field: "experience_tasks", raw: "Révision, déclarations fiscales, relation clients TPE" },
         { field: "availability", raw: "Je suis disponible immédiatement", normalized: "immediate" },
-        { field: "shift_preference", raw: "Le premier, celui du matin", normalized: hours[0] },
-        { field: "salary_expectation", raw: "Autour de 13 euros de l'heure", normalized: "13" },
+        { field: "shift_preference", raw: hours[0], normalized: hours[0] },
       ],
       lines: [
-        ["agent", "Bonjour, je suis Camille, une IA. Je mène ce premier entretien pour l'agence Interim Express. Si c'est bon pour vous, on commence ?"],
+        ["agent", `Bonjour, je suis Camille, une IA. Je mène ce premier entretien pour ${job.facts.agency}, poste ${job.facts.job_title}. Si c'est bon pour vous, on commence ?`],
         ["candidate", "Oui, c'est bon. Je m'appelle Léa Martin."],
-        ["agent", "Merci Léa. Quelle expérience avez-vous déjà ?"],
-        ["candidate", "J'ai travaillé en restauration, en salle."],
+        ["agent", "Merci Léa. Qu’est-ce qui vous a intéressé dans ce poste ?"],
+        ["candidate", "La relation client et la révision en cabinet, c’est ce que je fais déjà."],
+        ["agent", "Quelle expérience avez-vous déjà ?"],
+        ["candidate", "Deux ans en cabinet : révision, déclarations fiscales, clients TPE."],
         ["agent", "D'accord. À partir de quand êtes-vous disponible ?"],
         ["candidate", "Je suis disponible immédiatement."],
-        ["agent", `Quel créneau vous convient : ${hours.join(" ou ")} ?`],
-        ["candidate", "Le premier, celui du matin."],
-        ["agent", "Le salaire de la fiche est de 12,50 € brut de l'heure. Qu'attendez-vous ?"],
-        ["candidate", "Autour de 13 euros de l'heure."],
         ["agent", "Merci Léa. Une personne de l'agence lira le compte rendu. Au revoir."],
       ],
     },
     {
-      token: "demo-karim-benali", label: "Karim B. (synthétique)", startedAgo: 75, minutes: 6,
+      token: "demo-karim-benali", label: "Karim B. (synthétique)", startedAgo: 75, minutes: 9,
       facts: [
         { field: "name", raw: "Moi c'est Karim", normalized: "Karim" },
-        { field: "experience_sector", raw: "Deux ans en entrepôt, préparation de commandes", normalized: "logistique" },
-        { field: "experience_tasks", raw: "Préparation de commandes et chargement de camions" },
+        { field: "experience_sector", raw: "Alternance comptabilité puis un an en ESN finance", normalized: "comptabilité" },
+        { field: "experience_tasks", raw: "Saisie, lettrage, préparation de bilans avec un collaborateur senior" },
         { field: "availability", raw: "Pas avant le mois prochain", normalized: addDaysIso(brief.start_date, 21) },
-        { field: "shift_preference", raw: "Les deux me vont", normalized: hours.length > 1 ? "les deux" : hours[0] },
-        { field: "salary_expectation", raw: "Le salaire de la fiche me convient", normalized: String(job.facts.salary_gross_hourly_eur) },
-        { field: "candidate_question", raw: "Est-ce que la mission peut être prolongée ?" },
+        { field: "shift_preference", raw: hours[0], normalized: hours[0] },
+        { field: "candidate_question", raw: "Le télétravail est-il possible ?" },
       ],
       lines: [
-        ["agent", "Bonjour, je suis Camille, une IA. Si c'est bon pour vous, on commence ?"],
+        ["agent", `Bonjour, je suis Camille, une IA. Entretien pour ${job.facts.job_title}. Si c'est bon pour vous, on commence ?`],
         ["candidate", "Oui. Moi c'est Karim."],
         ["agent", "Merci Karim. Quelle expérience avez-vous déjà ?"],
-        ["candidate", "Deux ans en entrepôt, préparation de commandes et chargement de camions."],
+        ["candidate", "Alternance compta puis un an en ESN finance : saisie, lettrage, bilans avec un senior."],
         ["agent", "D'accord. À partir de quand êtes-vous disponible ?"],
-        ["candidate", "Pas avant le mois prochain."],
-        ["agent", `C'est noté. La mission commence le ${brief.start_date_fr}. Quel créneau vous convient ?`],
-        ["candidate", "Les deux me vont."],
-        ["agent", "Le salaire de la fiche est de 12,50 € brut de l'heure. Qu'attendez-vous ?"],
-        ["candidate", "Le salaire de la fiche me convient. Est-ce que la mission peut être prolongée ?"],
-        ["agent", `${job.facts.contract}. Merci Karim, une personne de l'agence lira le compte rendu. Au revoir.`],
+        ["candidate", "Pas avant le mois prochain. Le télétravail est-il possible ?"],
+        ["agent", `C'est noté pour le ${brief.start_date_fr}. Sur le télétravail : jusqu’à 2 jours par semaine hors stage et alternance, selon la fiche. Merci Karim, une personne de l'agence lira le compte rendu. Au revoir.`],
       ],
     },
   ];
@@ -336,7 +336,7 @@ export async function createAgencyWithRecruiter(input: {
   store.agencies.push(agency);
   store.recruiters.push(recruiter);
   save();
-  await seedStarterJobs(agency.id, agency.name);
+  await syncPromptPackJobs(agency.id, agency.name);
   return publicRecruiter(recruiter);
 }
 
@@ -476,18 +476,29 @@ export async function revokeAgencyInvite(agencyId: string, inviteId: string): Pr
   return true;
 }
 
-/** Fills an empty agency with the five demo scenario posts. No-op when jobs already exist. */
+/** Syncs prompt-pack postes; drops legacy + duplicates. */
 export async function ensureStarterJobs(agencyId: string): Promise<void> {
-  if ((await listJobs(agencyId)).length > 0) return;
   const agency = await getAgency(agencyId);
   if (!agency) return;
-  await seedStarterJobs(agency.id, agency.name);
+  const removedIds = db()
+    .jobs.filter((j) => j.agency_id === agencyId && isLegacyStarterJob(j))
+    .map((j) => j.id);
+  if (removedIds.length) await deleteJobs(agencyId, removedIds);
+  await syncPromptPackJobs(agency.id, agency.name);
 }
 
-async function seedStarterJobs(agencyId: string, agencyName: string): Promise<void> {
-  for (const facts of starterJobFacts(agencyName)) {
-    await upsertJob(agencyId, { facts, status: "open" });
-  }
+async function syncPromptPackJobs(agencyId: string, agencyName: string): Promise<void> {
+  await runPromptPackSync(agencyId, agencyName, { listJobs, upsertJob, deleteJobs });
+}
+
+async function deleteJobs(agencyId: string, jobIds: string[]): Promise<void> {
+  if (!jobIds.length) return;
+  const drop = new Set(jobIds);
+  const store = db();
+  store.jobs = store.jobs.filter((j) => !(j.agency_id === agencyId && drop.has(j.id)));
+  store.interview_configs = store.interview_configs.filter((c) => !(c.agency_id === agencyId && drop.has(c.job_id)));
+  store.sessions = store.sessions.filter((s) => !(s.agency_id === agencyId && drop.has(s.job_id)));
+  save();
 }
 
 export async function updateAgency(agencyId: string, patch: { name: string }): Promise<Agency | null> {
@@ -528,22 +539,27 @@ export async function getJob(agencyId: string, id: string): Promise<Job | null> 
   return clone(db().jobs.find((j) => j.id === id && j.agency_id === agencyId) ?? null);
 }
 
-export async function upsertJob(agencyId: string, input: { id?: string; facts: JobFacts; status?: JobStatus }): Promise<Job | null> {
+export async function upsertJob(
+  agencyId: string,
+  input: { id?: string; facts: JobFacts; status?: JobStatus; create?: boolean },
+): Promise<Job | null> {
   const store = db();
   const t = now();
   if (input.id) {
     const existing = store.jobs.find((j) => j.id === input.id && j.agency_id === agencyId);
-    if (!existing) return null;
-    existing.facts = input.facts;
-    existing.title = input.facts.job_title;
-    existing.location = input.facts.location;
-    existing.status = input.status ?? existing.status;
-    existing.updated_at = t;
-    save();
-    return clone(existing);
+    if (existing) {
+      existing.facts = input.facts;
+      existing.title = input.facts.job_title;
+      existing.location = input.facts.location;
+      existing.status = input.status ?? existing.status;
+      existing.updated_at = t;
+      save();
+      return clone(existing);
+    }
+    if (!input.create) return null;
   }
   const job: Job = {
-    id: randomUUID(), agency_id: agencyId, title: input.facts.job_title, location: input.facts.location,
+    id: input.id ?? randomUUID(), agency_id: agencyId, title: input.facts.job_title, location: input.facts.location,
     status: input.status ?? "open", facts: input.facts, created_at: t, updated_at: t,
   };
   store.jobs.push(job);
@@ -881,21 +897,65 @@ export async function completeSession(token: string, reason: EndReason, usedMode
   session.completed_at = now();
   session.end_reason = reason;
   session.attempts_used = attemptNumber;
+  const turns = store.transcripts.filter(
+    (t) => t.session_id === session.id && (t.attempt_number ?? 1) === attemptNumber,
+  );
+  const { content, memory, fromTranscript } = await buildReportWithTranscriptEnrichment({
+    session,
+    job: jobBrief(job),
+    turns,
+    endReason: reason,
+    transcriptTurns: turns.length,
+  });
+  if (fromTranscript) session.memory = memory;
   const report: Report = {
     id: randomUUID(),
     session_id: session.id,
     agency_id: session.agency_id,
     attempt_number: attemptNumber,
     created_at: now(),
-    content: buildReport({
-      sessionId: session.id, candidateLabel: session.candidate_label, isSynthetic: session.is_synthetic,
-      mode: session.mode, engine: session.engine, endReason: reason, durationSeconds: durationSeconds(session),
-      job: jobBrief(job), memory: session.memory,
-      transcriptTurns: store.transcripts.filter((t) => t.session_id === session.id && (t.attempt_number ?? 1) === attemptNumber).length,
-    }),
+    content,
   };
   store.reports.push(report);
   save();
   await rememberForCandidate(token);
   return clone(report);
+}
+
+/** Backfill empty factual reports from transcript (Gemini). */
+export async function enrichSparseSessionReports(agencyId: string, sessionId: string): Promise<number> {
+  const store = db();
+  const session = store.sessions.find((s) => s.id === sessionId && s.agency_id === agencyId);
+  const job = session && store.jobs.find((j) => j.id === session.job_id);
+  if (!session || !job) return 0;
+  const brief = jobBrief(job);
+  let updated = 0;
+  let latestMemory = session.memory;
+
+  for (const report of store.reports.filter((r) => r.session_id === sessionId)) {
+    if (!reportDeclaredEmpty(report.content)) continue;
+    const attempt = report.attempt_number ?? 1;
+    const turns = store.transcripts.filter(
+      (t) => t.session_id === sessionId && (t.attempt_number ?? 1) === attempt,
+    );
+    if (!turns.some((t) => t.role === "candidate" && t.text.trim())) continue;
+
+    const { content, memory, fromTranscript } = await buildReportWithTranscriptEnrichment({
+      session: { ...session, memory: latestMemory, end_reason: session.end_reason ?? report.content.end_reason },
+      job: brief,
+      turns,
+      endReason: (session.end_reason ?? report.content.end_reason ?? "completed") as EndReason,
+      transcriptTurns: turns.length,
+    });
+    if (!fromTranscript || reportDeclaredEmpty(content)) continue;
+    report.content = content;
+    latestMemory = memory;
+    updated += 1;
+  }
+
+  if (updated > 0) {
+    session.memory = latestMemory;
+    save();
+  }
+  return updated;
 }

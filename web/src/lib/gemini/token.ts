@@ -3,7 +3,8 @@ import {
 } from "@google/genai";
 import { env, requireEnv } from "@/lib/env";
 import type { CandidateMemory } from "@/lib/interview/memory";
-import { buildResumeNote, buildSystemInstruction } from "@/lib/interview/prompt";
+import { buildResumeNote } from "@/lib/interview/prompt";
+import { resolveSystemInstruction } from "@/lib/interview/system-instruction";
 import { interviewTools } from "@/lib/interview/tools";
 import type { JobBrief } from "@/lib/job";
 
@@ -45,7 +46,7 @@ export async function createLiveToken(input: {
     // Gemini 4 Live: keep reasoning minimal so replies stay snappy.
     thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
     systemInstruction:
-      buildSystemInstruction(input.job, input.persona, voice) + (input.resume ? buildResumeNote(input.resume) : ""),
+      resolveSystemInstruction(input.job, input.persona, voice) + (input.resume ? buildResumeNote(input.resume) : ""),
     // Gemini 4 Live defaults prebuilt voices to en-US unless language_code is set.
     speechConfig: {
       languageCode: "fr-FR",

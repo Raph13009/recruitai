@@ -4,10 +4,10 @@ import {
   type DemoStep,
 } from "@/lib/interview/demo-engine";
 import { applyFact, emptyMemory, type CandidateMemory } from "@/lib/interview/memory";
-import { getDemoJobFacts, toJobBrief } from "@/lib/job";
+import { testLogisticsBrief } from "@/lib/job.test-fixture";
 
 const TODAY = "2026-11-17"; // a Tuesday
-const job = toJobBrief(getDemoJobFacts(), TODAY); // starts Monday 23 November 2026
+const job = testLogisticsBrief(TODAY); // starts Monday 23 November 2026
 const HOURS = job.working_hours;
 
 describe("text helpers", () => {

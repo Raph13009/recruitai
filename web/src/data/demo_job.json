@@ -1,13 +1,18 @@
 {
-  "agency": "Interim Express",
-  "job_title": "Agent de quai / manutentionnaire",
-  "location": "Lyon",
-  "contract": "Mission temporaire de 2 semaines, renouvelable",
-  "salary_gross_hourly_eur": 12.50,
-  "salary_note": "12,50 € brut de l'heure, hors éventuelles indemnités légales applicables",
-  "working_hours": ["6:00–13:00", "13:00–20:00"],
-  "tasks": "Chargement, déchargement et tri de colis",
-  "experience": "Débutants acceptés",
+  "agency": "Fideliance",
+  "job_title": "Collaborateur Comptable H/F",
+  "job_title_spoken": "collaborateur comptable",
+  "location": "Baulne (91)",
+  "contract": "Non précisé dans la fiche",
+  "salary_gross_hourly_eur": 1,
+  "salary_note": "Non renseigné dans la fiche — ne pas inventer.",
+  "working_hours": ["selon organisation du site"],
+  "tasks": "Interlocuteur technique client ; production comptable (révision, justification des comptes, contrôle des saisies, déclarations fiscales et sociales) ; préparation des comptes annuels et notes de synthèse ; organisation/planification des dossiers ; suivi d’encours et relances ; éventuel encadrement d’un débutant.",
+  "experience": "Bac+3 minimum en comptabilité · première expérience dans une structure similaire · Pack Office · CEGID un plus · relation client, rigueur, organisation.",
   "start_date_rule": "next_monday",
-  "disclaimer": "Toutes les informations de ce poste sont fictives."
+  "disclaimer": "Fiche Collaborateur Comptable H/F — Fideliance, Baulne. Ne pas inventer salaire, contrat ou horaires absents de la fiche.",
+  "interview_mode": "interim",
+  "scenario_id": "fideliance_collaborateur_comptable",
+  "prompt_pack_id": "fideliance_collaborateur_comptable",
+  "first_question": "Qu’est-ce qui vous a intéressé dans ce poste de collaborateur comptable ?"
 }

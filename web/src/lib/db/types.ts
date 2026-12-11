@@ -18,13 +18,13 @@ export interface AgencyBranding {
 }
 
 export interface InterviewerSettings {
-  /** First name the AI introduces itself with. */
+  /** First name derived from the selected visio face. */
   persona_name: string;
-  /** Gemini Live voice name. */
+  /** Legacy audio-fallback voice id (full visio owns TTS). */
   voice: string;
-  /** Show the photoreal video avatar when the avatar service is configured. */
+  /** Always true for the integrated visio interviewer. */
   video_enabled: boolean;
-  /** LiveAvatar avatar id. null = the server default (LIVEAVATAR_AVATAR_ID). */
+  /** Curated visio face id (agency catalog). */
   avatar_id: string | null;
   avatar_name: string | null;
   avatar_preview_url: string | null;

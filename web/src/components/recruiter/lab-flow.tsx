@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { FlaskConicalIcon, Loader2Icon, MicIcon } from "lucide-react";
-import { CallRoom, type CallPhase, type Caption } from "@/components/interview/call-room";
+import { CallRoom, type CallPhase } from "@/components/interview/call-room";
 import { useCamera, useMicCheck } from "@/components/interview/devices";
 import { SelfView } from "@/components/interview/self-view";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,6 @@ import { startInterview } from "@/lib/client/start-interview";
 import type { EndReason } from "@/lib/db/types";
 import { EMPTY_PROGRESS, type InterviewProgress } from "@/lib/interview/progress";
 import { LAB_SESSION_TOKEN } from "@/lib/lab/config";
-
-const CAPTION_LINGER_MS = 7000;
 
 export type LabRunPayload = {
   persona: string;
@@ -34,7 +32,6 @@ export function LabFlow({ payload }: { payload: LabRunPayload }) {
   const [agentSpeaking, setAgentSpeaking] = useState(false);
   const [candidateSpeaking, setCandidateSpeaking] = useState(false);
   const [micMuted, setMicMuted] = useState(false);
-  const [caption, setCaption] = useState<Caption | null>(null);
   const [progress, setProgress] = useState<InterviewProgress>(EMPTY_PROGRESS);
   const [startedAt, setStartedAt] = useState<number | null>(null);
 
@@ -43,19 +40,12 @@ export function LabFlow({ payload }: { payload: LabRunPayload }) {
   const endingRef = useRef(false);
   const everLiveRef = useRef(false);
   const micMutedRef = useRef(false);
-  const captionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const mic = useMicCheck();
   const camera = useCamera();
   const stopCamera = camera.stop;
   const takeMicStream = mic.takeStream;
   const enableMic = mic.enable;
-
-  const showCaption = useCallback((next: Caption) => {
-    setCaption(next);
-    if (captionTimer.current) clearTimeout(captionTimer.current);
-    captionTimer.current = setTimeout(() => setCaption(null), CAPTION_LINGER_MS);
-  }, []);
 
   const end = useCallback(
     async (_reason: EndReason) => {
@@ -101,8 +91,8 @@ export function LabFlow({ payload }: { payload: LabRunPayload }) {
       };
 
       const handlers: EngineHandlers = {
-        onCaption: (role, text) => showCaption({ role, text }),
-        onTurn: (role, text) => showCaption({ role, text }),
+        onCaption: () => undefined,
+        onTurn: () => undefined,
         onProgress: setProgress,
         onAgentSpeaking: setAgentSpeaking,
         onCandidateSpeaking: setCandidateSpeaking,
@@ -136,7 +126,7 @@ export function LabFlow({ payload }: { payload: LabRunPayload }) {
           if (!attempt.failed) fail(err instanceof Error ? err.message : "Connexion impossible.");
         });
     },
-    [payload.wantVideo, end, showCaption],
+    [payload.wantVideo, end],
   );
 
   const joinFromLobby = useCallback(() => {
@@ -179,7 +169,6 @@ export function LabFlow({ payload }: { payload: LabRunPayload }) {
     });
   }, []);
 
-  const sendText = useCallback((text: string) => engineRef.current?.sendText(text), []);
   const getAgentLevel = useCallback(() => engineRef.current?.agentLevel() ?? 0, []);
   const dismissNotice = useCallback(() => setNotice(null), []);
   const leave = useCallback(() => void end("left"), [end]);
@@ -196,7 +185,6 @@ export function LabFlow({ payload }: { payload: LabRunPayload }) {
     setCandidateSpeaking(false);
     setMicMuted(false);
     micMutedRef.current = false;
-    setCaption(null);
     setProgress(EMPTY_PROGRESS);
     setStartedAt(null);
     setStep("lobby");
@@ -205,7 +193,6 @@ export function LabFlow({ payload }: { payload: LabRunPayload }) {
   useEffect(
     () => () => {
       engineRef.current?.close();
-      if (captionTimer.current) clearTimeout(captionTimer.current);
     },
     [],
   );
@@ -259,23 +246,20 @@ export function LabFlow({ payload }: { payload: LabRunPayload }) {
         agency="Lab RecruitAI"
         logoUrl={null}
         jobTitle={payload.jobTitle}
-        demo={false}
         videoRef={videoRef}
         videoActive={videoActive}
         agentSpeaking={agentSpeaking}
         candidateSpeaking={candidateSpeaking}
         getAgentLevel={getAgentLevel}
-        caption={caption}
         progress={progress}
         notice={notice}
         error={callError}
         startedAt={startedAt}
         micMuted={micMuted}
-        typedReplies={false}
         cameraStream={camera.stream}
+        cameraRequesting={camera.requesting}
         onToggleMic={toggleMic}
         onToggleCamera={() => void camera.toggle()}
-        onSendText={sendText}
         onDismissNotice={dismissNotice}
         onStartSpeaking={startSpeaking}
         onRetry={retry}

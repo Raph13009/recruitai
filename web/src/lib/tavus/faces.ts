@@ -1,17 +1,27 @@
 import "server-only";
 import { listFaces, type TavusFace } from "@/lib/tavus/client";
+import {
+  AGENCY_TAVUS_FACES,
+  agencyFaceById,
+  defaultAgencyTavusFaceId,
+  defaultLabTavusFaceId,
+  isAgencyTavusFaceId,
+  isLabTavusFaceId,
+  LAB_TAVUS_FACES,
+} from "@/lib/tavus/faces-shared";
 
-/**
- * Preferred stock faces for RecruitAI demos (professional / welcoming).
- * IDs come from the live Tavus account list — never invent UUIDs.
- */
-export const PREFERRED_TAVUS_FACES = [
-  { id: "r4b03c679d42", name: "Joyce", note: "Pro · accueillante" },
-  { id: "r8fbdfb197a8", name: "Audrey", note: "Pro · naturelle" },
-  { id: "rc8992fe8e8e", name: "Brooke", note: "Pro · claire" },
-  { id: "r8495a788aa1", name: "Lee", note: "Pro · masculin" },
-  { id: "r12de861fc9f", name: "Emily", note: "Pro · chaleureuse" },
-] as const;
+export {
+  AGENCY_TAVUS_FACES,
+  agencyFaceById,
+  defaultAgencyTavusFaceId,
+  defaultLabTavusFaceId,
+  isAgencyTavusFaceId,
+  isLabTavusFaceId,
+  LAB_TAVUS_FACES,
+};
+
+/** @deprecated Prefer LAB_TAVUS_FACES / AGENCY_TAVUS_FACES. */
+export const PREFERRED_TAVUS_FACES = LAB_TAVUS_FACES;
 
 export type TavusFaceOption = {
   id: string;
@@ -21,42 +31,46 @@ export type TavusFaceOption = {
   preferred: boolean;
 };
 
-/** Faces usable on this account, preferred ones first. */
-export async function listSelectableTavusFaces(): Promise<TavusFaceOption[]> {
-  const faces = await listFaces({ limit: 50 });
-  return rankFaces(faces);
-}
+type FaceCatalog = readonly { id: string; name: string; note: string }[];
 
-export function rankFaces(faces: TavusFace[]): TavusFaceOption[] {
+function rankCatalog(faces: TavusFace[], catalog: FaceCatalog): TavusFaceOption[] {
   const byId = new Map(faces.map((f) => [f.face_id, f]));
-  const preferred: TavusFaceOption[] = [];
-  const seen = new Set<string>();
-
-  for (const p of PREFERRED_TAVUS_FACES) {
+  const out: TavusFaceOption[] = [];
+  for (const p of catalog) {
     const hit = byId.get(p.id);
     if (!hit) continue;
-    preferred.push({
+    out.push({
       id: hit.face_id,
       name: hit.face_name || p.name,
       preview_url: hit.thumbnail_image_url ?? null,
       note: p.note,
       preferred: true,
     });
-    seen.add(hit.face_id);
   }
+  return out;
+}
 
-  const rest = faces
-    .filter((f) => !seen.has(f.face_id))
-    .map((f) => ({
-      id: f.face_id,
-      name: f.face_name,
-      preview_url: f.thumbnail_image_url ?? null,
-      preferred: false,
-    }));
+/** Lab: Audrey + Thomas only. */
+export async function listSelectableTavusFaces(): Promise<TavusFaceOption[]> {
+  const faces = await listFaces({ limit: 50 });
+  return rankCatalog(faces, LAB_TAVUS_FACES);
+}
 
-  return [...preferred, ...rest];
+/** Agency settings: curated 8 faces. */
+export async function listAgencyTavusFaces(): Promise<TavusFaceOption[]> {
+  const faces = await listFaces({ limit: 50 });
+  return rankCatalog(faces, AGENCY_TAVUS_FACES);
+}
+
+/** @deprecated Use listSelectableTavusFaces. */
+export function rankFaces(faces: TavusFace[]): TavusFaceOption[] {
+  return rankCatalog(faces, LAB_TAVUS_FACES);
+}
+
+export function rankLabFaces(faces: TavusFace[]): TavusFaceOption[] {
+  return rankCatalog(faces, LAB_TAVUS_FACES);
 }
 
 export function defaultTavusFaceId(available: TavusFaceOption[]): string {
-  return available.find((f) => f.preferred)?.id ?? available[0]?.id ?? PREFERRED_TAVUS_FACES[0].id;
+  return available[0]?.id ?? defaultLabTavusFaceId();
 }

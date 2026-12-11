@@ -1,9 +1,10 @@
 import { Suspense } from "react";
-import { AudioLinesIcon, DatabaseIcon, ScanFaceIcon } from "lucide-react";
+import { DatabaseIcon, ScanFaceIcon, WavesIcon } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { PageBody, PageHeader, PageIntro, PageSkeleton } from "@/components/recruiter/page-header";
 import { AgencyForm, InterviewerForm } from "@/components/recruiter/settings-forms";
 import { TeamSettings } from "@/components/recruiter/team-settings";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +12,7 @@ import { canInviteTeam, canManageAgency } from "@/lib/auth/permissions";
 import { requireRecruiter } from "@/lib/auth/dal";
 import { getAgency, listAgencyInvites, listAgencyRecruiters, usingPostgres, usingSupabase } from "@/lib/db";
 import { env } from "@/lib/env";
+import { checkTavusQuota } from "@/lib/tavus/quota";
 
 export const metadata = { title: "Réglages" };
 
@@ -19,7 +21,7 @@ export default function SettingsPage() {
     <>
       <PageHeader crumbs={[{ label: "Réglages" }]} />
       <PageBody className="max-w-4xl">
-        <PageIntro title="Réglages" description="Équipe, intervieweur, agence et services connectés. Le branding a son propre onglet." />
+        <PageIntro title="Réglages" description="Intervieweur, équipe, agence et services. Le branding a son propre onglet." />
         <Suspense fallback={<PageSkeleton />}>
           <Settings />
         </Suspense>
@@ -38,38 +40,38 @@ async function Settings() {
     owner ? listAgencyInvites(recruiter.agency.id) : Promise.resolve([]),
   ]);
 
-  const voiceReady = Boolean(env.geminiApiKey());
-  const openaiReady = Boolean(env.openaiApiKey());
-  const voiceProvider = env.interviewVoiceProvider();
-  const avatarKey = Boolean(env.liveAvatarApiKey());
-  const sandbox = env.liveAvatarSandbox();
-  const avatarService = !avatarKey ? "off" : sandbox ? "sandbox" : "live";
+  const visioConfigured = Boolean(env.tavusExperimental() && env.tavusApiKey());
+  const tavusQuota = visioConfigured ? await checkTavusQuota() : null;
+  const visioReady = Boolean(tavusQuota?.ok);
   const postgres = usingPostgres();
   const supabase = usingSupabase();
 
   const services = [
     {
-      icon: AudioLinesIcon,
-      name: "Voix en temps réel",
-      detail:
-        voiceProvider === "openai" && openaiReady
-          ? "OpenAI Realtime (gpt-realtime-2.1-mini), local. Gemini reste le fallback."
-          : voiceReady
-            ? `Gemini Live, modèle ${env.geminiModel()}.`
-            : "Aucune clé GEMINI_API_KEY : les entretiens tournent en mode démo, avec un script et la voix du navigateur.",
-      status: voiceProvider === "openai" && openaiReady ? "OpenAI" : voiceReady ? "Active" : "Mode démo",
-      ok: voiceProvider === "openai" ? openaiReady : voiceReady,
+      icon: ScanFaceIcon,
+      name: "Intervieweur vidéo",
+      detail: !visioConfigured
+        ? "Service visio non configuré sur ce serveur."
+        : tavusQuota?.reason === "quota_exhausted"
+          ? "Compte Tavus sans minutes restantes : les entretiens basculent en audio de secours (pas le visage / voix des réglages)."
+          : "Pipeline conversationnel intégré : écoute, raisonnement et lip-sync sur le même flux WebRTC.",
+      status: !visioConfigured
+        ? "Non configuré"
+        : tavusQuota?.reason === "quota_exhausted"
+          ? "Minutes épuisées"
+          : visioReady
+            ? "Actif"
+            : "Erreur",
+      ok: visioReady,
     },
     {
-      icon: ScanFaceIcon,
-      name: "Avatar vidéo",
-      detail: !avatarKey
-        ? "Aucune clé LIVEAVATAR_API_KEY : pas de visage vidéo."
-        : sandbox
-          ? "LiveAvatar en bac à sable : visage de test, sessions d’environ une minute, sans crédit consommé."
-          : "LiveAvatar, avatar photoréaliste synchronisé sur la voix.",
-      status: !avatarKey ? "Non configuré" : sandbox ? "Bac à sable" : "Actif",
-      ok: avatarKey && !sandbox,
+      icon: WavesIcon,
+      name: "Performance temps réel",
+      detail: visioReady
+        ? "Latence tour de parole typiquement sub-seconde · rendu visage ~1080p · français forcé · cap d’essai 10 min / session."
+        : "Indisponible tant que la visio n’est pas branchée.",
+      status: visioReady ? "Nominal" : "—",
+      ok: visioReady,
     },
     {
       icon: DatabaseIcon,
@@ -88,6 +90,47 @@ async function Settings() {
 
   return (
     <div className="space-y-6">
+      {owner && tavusQuota?.reason === "quota_exhausted" && (
+        <Alert variant="destructive">
+          <AlertTitle>Minutes Tavus épuisées</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>
+              Le câblage poste → prompts → visage des réglages est en place, mais Tavus refuse les
+              conversations (402 quota). Sans minutes : pas de visio, et la voix n’est pas celle du
+              visage choisi.
+            </p>
+            <p>
+              <a
+                href="https://platform.tavus.io/"
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium underline underline-offset-2"
+              >
+                Recharger des minutes sur platform.tavus.io (Billing)
+              </a>
+              , puis relancez un entretien.
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {owner && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Intervieweur</CardTitle>
+            <CardDescription>
+              Visage unique pour vos candidats : prénom et voix sont liés au visage choisi.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <InterviewerForm
+              settings={agency.interviewer}
+              avatarService={visioConfigured ? "live" : "off"}
+            />
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Équipe</CardTitle>
@@ -109,20 +152,6 @@ async function Settings() {
         <>
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Intervieweur</CardTitle>
-              <CardDescription>Ce que voient et entendent vos candidats pendant la visio.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <InterviewerForm
-                settings={agency.interviewer}
-                avatarService={avatarService}
-                voiceProvider={voiceProvider === "openai" && openaiReady ? "openai" : "gemini"}
-              />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
               <CardTitle className="text-lg">Agence</CardTitle>
             </CardHeader>
             <CardContent>
@@ -133,7 +162,9 @@ async function Settings() {
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">Services connectés</CardTitle>
-              <CardDescription>Configurés côté serveur, dans le fichier web/.env.local. Les clés ne quittent jamais le serveur.</CardDescription>
+              <CardDescription>
+                Configurés côté serveur. Les clés ne quittent jamais le serveur.
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <ul className="divide-y">

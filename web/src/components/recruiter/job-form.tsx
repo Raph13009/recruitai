@@ -69,12 +69,12 @@ export function JobForm({ job }: { job?: Job }) {
             <div className="grid gap-5 md:grid-cols-2">
               <Field data-invalid={invalid("job_title")}>
                 <FieldLabel htmlFor="job_title">Intitulé</FieldLabel>
-                <Input id="job_title" name="job_title" defaultValue={values.job_title} placeholder="Agent de quai / manutentionnaire" aria-invalid={invalid("job_title")} required />
+                <Input id="job_title" name="job_title" defaultValue={values.job_title} placeholder="Collaborateur Comptable H/F" aria-invalid={invalid("job_title")} required />
                 {errors.job_title && <FieldError>{errors.job_title}</FieldError>}
               </Field>
               <Field data-invalid={invalid("location")}>
                 <FieldLabel htmlFor="location">Lieu</FieldLabel>
-                <Input id="location" name="location" defaultValue={values.location} placeholder="Lyon 7e" aria-invalid={invalid("location")} required />
+                <Input id="location" name="location" defaultValue={values.location} placeholder="Baulne (91)" aria-invalid={invalid("location")} required />
                 {errors.location && <FieldError>{errors.location}</FieldError>}
               </Field>
             </div>

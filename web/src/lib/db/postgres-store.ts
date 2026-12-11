@@ -6,7 +6,7 @@ import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { agencyAdminId, canSetRecruiterRole, withRole } from "@/lib/auth/permissions";
 import { defaultBranding } from "@/lib/branding";
 import {
-  DEMO_ACCOUNT, DEMO_IDS, defaultInterviewer, durationSeconds, jobBrief, normalizeAgency, normalizeSession,
+  DEMO_ACCOUNT, DEMO_IDS, defaultInterviewer, jobBrief, normalizeAgency, normalizeSession,
   type SessionContext,
 } from "@/lib/db/helpers";
 import { query, withTransaction } from "@/lib/db/pg";
@@ -18,9 +18,16 @@ import type {
 import { env } from "@/lib/env";
 import { applyFact, emptyMemory, type CandidateMemory, type FactInput } from "@/lib/interview/memory";
 import { AI_DISCLOSURE_TEMPLATE, DEFAULT_PERSONA } from "@/lib/interview/prompt";
-import { buildReport } from "@/lib/interview/report";
+import { buildReportWithTranscriptEnrichment } from "@/lib/interview/report-memory";
+import { reportDeclaredEmpty } from "@/lib/interview/report";
 import { getDemoJobFacts, type JobFacts } from "@/lib/job";
-import { requireScenario, scenarioResourceIds, scenarioToJobFacts, starterJobFacts } from "@/lib/scenarios";
+import { syncPromptPackJobs as runPromptPackSync } from "@/lib/db/sync-prompt-pack-jobs";
+import {
+  isLegacyStarterJob,
+  requireScenario,
+  scenarioResourceIds,
+  scenarioToJobFacts,
+} from "@/lib/scenarios";
 
 const now = () => new Date().toISOString();
 const newToken = () => randomBytes(18).toString("base64url");
@@ -122,7 +129,7 @@ export async function createAgencyWithRecruiter(input: {
       await client.query(`update agencies set created_by = $1 where id = $2`, [userId, agencyId]);
       return publicRecruiter(rows[0]);
     }).then(async (recruiter) => {
-      await seedStarterJobs(agencyId, agencyName);
+      await syncPromptPackJobs(agencyId, agencyName);
       return recruiter;
     });
   } catch (err) {
@@ -132,16 +139,22 @@ export async function createAgencyWithRecruiter(input: {
 }
 
 export async function ensureStarterJobs(agencyId: string): Promise<void> {
-  if ((await listJobs(agencyId)).length > 0) return;
   const agency = await getAgency(agencyId);
   if (!agency) return;
-  await seedStarterJobs(agency.id, agency.name);
+  const jobs = await listJobs(agencyId);
+  const legacyIds = jobs.filter((j) => isLegacyStarterJob(j)).map((j) => j.id);
+  if (legacyIds.length) await deleteJobs(agencyId, legacyIds);
+  await syncPromptPackJobs(agency.id, agency.name);
 }
 
-async function seedStarterJobs(agencyId: string, agencyName: string): Promise<void> {
-  for (const facts of starterJobFacts(agencyName)) {
-    await upsertJob(agencyId, { facts, status: "open" });
-  }
+async function syncPromptPackJobs(agencyId: string, agencyName: string): Promise<void> {
+  await runPromptPackSync(agencyId, agencyName, { listJobs, upsertJob, deleteJobs });
+}
+
+async function deleteJobs(agencyId: string, jobIds: string[]): Promise<void> {
+  if (!jobIds.length) return;
+  // Sessions / configs / reports cascade from jobs.
+  await query(`delete from jobs where agency_id = $1 and id = any($2::uuid[])`, [agencyId, jobIds]);
 }
 
 export async function listAgencyRecruiters(agencyId: string): Promise<Recruiter[]> {
@@ -295,23 +308,25 @@ export async function getJob(agencyId: string, id: string): Promise<Job | null> 
 
 export async function upsertJob(
   agencyId: string,
-  input: { id?: string; facts: JobFacts; status?: JobStatus },
+  input: { id?: string; facts: JobFacts; status?: JobStatus; create?: boolean },
 ): Promise<Job | null> {
   const t = now();
   if (input.id) {
     const existing = await getJob(agencyId, input.id);
-    if (!existing) return null;
-    const { rows } = await query<Job>(
-      `update jobs set facts = $1::jsonb, title = $2, location = $3, status = $4, updated_at = $5
-       where id = $6 and agency_id = $7 returning *`,
-      [
-        JSON.stringify(input.facts), input.facts.job_title, input.facts.location,
-        input.status ?? existing.status, t, existing.id, agencyId,
-      ],
-    );
-    return rows[0] ?? null;
+    if (existing) {
+      const { rows } = await query<Job>(
+        `update jobs set facts = $1::jsonb, title = $2, location = $3, status = $4, updated_at = $5
+         where id = $6 and agency_id = $7 returning *`,
+        [
+          JSON.stringify(input.facts), input.facts.job_title, input.facts.location,
+          input.status ?? existing.status, t, existing.id, agencyId,
+        ],
+      );
+      return rows[0] ?? null;
+    }
+    if (!input.create) return null;
   }
-  const jobId = randomUUID();
+  const jobId = input.id ?? randomUUID();
   const { rows } = await query<Job>(
     `insert into jobs (id, agency_id, title, location, status, facts, created_at, updated_at)
      values ($1, $2, $3, $4, $5, $6::jsonb, $7, $7) returning *`,
@@ -637,21 +652,24 @@ export async function completeSession(token: string, reason: EndReason, usedMode
     attempts_used: attemptNumber,
     ...(usedMode && session.mode ? { mode: usedMode } : {}),
   });
-  const { rows: countRows } = await query<{ n: string }>(
-    `select count(*)::text as n from transcripts where session_id = $1 and attempt_number = $2`,
-    [session.id, attemptNumber],
-  );
+  const turns = await getTranscript(session.id, attemptNumber);
+  const { content, memory, fromTranscript } = await buildReportWithTranscriptEnrichment({
+    session: closed,
+    job: jobBrief(job),
+    turns,
+    endReason: reason,
+    transcriptTurns: turns.length,
+  });
+  if (fromTranscript) {
+    await patchSession(session.id, { memory });
+  }
   const report: Report = {
     id: randomUUID(),
     session_id: closed.id,
     agency_id: closed.agency_id,
     attempt_number: attemptNumber,
     created_at: now(),
-    content: buildReport({
-      sessionId: closed.id, candidateLabel: closed.candidate_label, isSynthetic: closed.is_synthetic,
-      mode: closed.mode, engine: closed.engine, endReason: reason, durationSeconds: durationSeconds(closed),
-      job: jobBrief(job), memory: closed.memory, transcriptTurns: Number(countRows[0]?.n ?? 0),
-    }),
+    content,
   };
   try {
     const { rows } = await query(
@@ -665,6 +683,47 @@ export async function completeSession(token: string, reason: EndReason, usedMode
     if (again) return again;
     throw err;
   }
+}
+
+/** Backfill empty factual reports from transcript (Gemini). */
+export async function enrichSparseSessionReports(agencyId: string, sessionId: string): Promise<number> {
+  const session = await getSession(agencyId, sessionId);
+  if (!session) return 0;
+  const job = await getJob(agencyId, session.job_id);
+  if (!job) return 0;
+  const brief = jobBrief(job);
+  const reports = await listReports(sessionId);
+  let updated = 0;
+  let latestMemory = session.memory;
+
+  for (const report of reports) {
+    if (!reportDeclaredEmpty(report.content)) continue;
+    const attempt = report.attempt_number ?? 1;
+    const turns = await getTranscript(sessionId, attempt);
+    if (!turns.some((t) => t.role === "candidate" && t.text.trim())) continue;
+
+    const { content, memory, fromTranscript } = await buildReportWithTranscriptEnrichment({
+      session: { ...session, memory: latestMemory, end_reason: session.end_reason ?? report.content.end_reason },
+      job: brief,
+      turns,
+      endReason: (session.end_reason ?? report.content.end_reason ?? "completed") as EndReason,
+      transcriptTurns: turns.length,
+    });
+    if (!fromTranscript || reportDeclaredEmpty(content)) continue;
+
+    await query(`update reports set content = $1::jsonb where id = $2 and agency_id = $3`, [
+      JSON.stringify(content),
+      report.id,
+      agencyId,
+    ]);
+    latestMemory = memory;
+    updated += 1;
+  }
+
+  if (updated > 0) {
+    await patchSession(sessionId, { memory: latestMemory });
+  }
+  return updated;
 }
 
 // ---------------------------------------------------------------------------

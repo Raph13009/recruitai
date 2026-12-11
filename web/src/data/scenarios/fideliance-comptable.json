@@ -1,0 +1,34 @@
+{
+  "id": "fideliance-comptable",
+  "name": "Collaborateur Comptable H/F — Fideliance Baulne",
+  "sector": "Expertise comptable",
+  "business_need": "Valider motivation, expérience comptable, relation client et fit process Fideliance",
+  "agency": "Fideliance",
+  "agency_starter": true,
+  "interview_mode": "interim",
+  "job_facts": {
+    "position": "Collaborateur Comptable H/F",
+    "city": "Baulne (91)",
+    "contract": "Non précisé dans la fiche",
+    "start_date": "next_monday",
+    "gross_hourly_salary_eur": 1,
+    "hours": ["selon organisation du site"],
+    "duties": [
+      "Interlocuteur technique privilégié du client",
+      "Révision comptable et justification des comptes",
+      "Contrôle des saisies et pièces justificatives",
+      "Déclarations fiscales et sociales",
+      "Préparation des comptes annuels et notes de synthèse",
+      "Organisation et suivi des dossiers",
+      "Suivi d’encours client et relances"
+    ],
+    "experience": "Bac+3 comptabilité · première expérience structure similaire · CEGID un plus"
+  },
+  "introduction": {
+    "job_title_spoken": "collaborateur comptable",
+    "first_question": "Qu’est-ce qui vous a intéressé dans ce poste de collaborateur comptable ?"
+  },
+  "fictional_demo": true,
+  "language": "fr-FR",
+  "desired_duration_minutes": 12
+}

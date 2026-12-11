@@ -1,18 +1,21 @@
 import "server-only";
 import type { CandidateMemory } from "@/lib/interview/memory";
-import {
-  buildOpeningLine,
-  buildResumeNote,
-  buildSystemInstruction,
-  buildTavusPalSystemPrompt,
-} from "@/lib/interview/prompt";
+import { buildOpeningLine, buildResumeNote, buildTavusPalSystemPrompt } from "@/lib/interview/prompt";
+import { resolveSystemInstruction } from "@/lib/interview/system-instruction";
 import type { JobBrief } from "@/lib/job";
+import { getPromptPack } from "@/lib/prompt-packs/registry";
 import { createConversation, endConversation, type TavusConversation } from "@/lib/tavus/client";
-import { defaultTavusFaceId, listSelectableTavusFaces } from "@/lib/tavus/faces";
+import {
+  defaultAgencyTavusFaceId,
+  defaultLabTavusFaceId,
+  listAgencyTavusFaces,
+  listSelectableTavusFaces,
+} from "@/lib/tavus/faces";
 import { ensureRecruitAiPals } from "@/lib/tavus/pals";
 import { env } from "@/lib/env";
 
 export type TavusMode = "full" | "echo";
+export type TavusFaceCatalog = "lab" | "agency";
 
 export type TavusLivePayload = {
   provider: "tavus";
@@ -34,32 +37,63 @@ export async function createTavusInterviewSession(input: {
   persona: string;
   faceId?: string | null;
   resume?: CandidateMemory;
+  /** Lab = Audrey/Thomas ; agency = catalogue réglages. */
+  faceCatalog?: TavusFaceCatalog;
   /** Dry-run: create ended conversation, no join / no spend. */
   testMode?: boolean;
 }): Promise<TavusLivePayload> {
   if (env.isProduction() && !env.tavusAllowProduction()) {
-    throw new Error("Tavus expérimental désactivé en production.");
+    throw new Error("Visio intégrée désactivée en production.");
   }
-  if (!env.tavusApiKey()) throw new Error("TAVUS_API_KEY manquant.");
+  if (!env.tavusApiKey()) throw new Error("Service visio non configuré.");
 
-  const faces = await listSelectableTavusFaces();
-  const faceId = input.faceId && faces.some((f) => f.id === input.faceId) ? input.faceId : defaultTavusFaceId(faces);
-  if (!faceId) throw new Error("Aucune Face Tavus disponible sur ce compte.");
+  const catalog = input.faceCatalog ?? "lab";
+  const faces = catalog === "agency" ? await listAgencyTavusFaces() : await listSelectableTavusFaces();
+  const fallback = catalog === "agency" ? defaultAgencyTavusFaceId() : defaultLabTavusFaceId();
+  const faceId =
+    input.faceId && faces.some((f) => f.id === input.faceId) ? input.faceId : faces[0]?.id ?? fallback;
+  if (!faceId) throw new Error("Aucun visage disponible sur ce compte.");
 
-  const { fullPalId, echoPalId } = await ensureRecruitAiPals(buildTavusPalSystemPrompt(input.persona));
+  // Keep hang-up rules in BOTH pal system_prompt (head) and context (tail) — packs are truncated.
+  const hangupDirective = `
+
+---
+## Raccrochage obligatoire (outil système Tavus — priorité absolue)
+Quand le candidat veut arrêter (« je dois y aller », « on se revoit plus tard », « au revoir », stop) OU à la fin normale :
+1. Une seule phrase courte : remerciement + au revoir.
+2. Appelle IMMÉDIATEMENT l'outil système end_call (une seule fois) pour COUPER l'appel vidéo.
+Sans end_call, la visio reste ouverte : c'est une erreur. Ne repose aucune question après l'au revoir.
+`;
+
+  const baseInstruction =
+    hangupDirective +
+    resolveSystemInstruction(input.job, input.persona) +
+    (input.resume ? buildResumeNote(input.resume) : "") +
+    "\n\nTu parles uniquement en français. Perception visuelle et analyse émotionnelle désactivées.";
+
+  // Prompt packs are long (~23k): put head in PAL system_prompt (12k) and tail in context (8k).
+  const PAL_LIMIT = 12_000;
+  const CTX_LIMIT = 8_000;
+  const hangupBudget = hangupDirective.length;
+  const usesPack = Boolean(getPromptPack(input.job.prompt_pack_id ?? input.job.scenario_id));
+  const palPrompt = usesPack
+    ? baseInstruction.slice(0, PAL_LIMIT)
+    : hangupDirective + buildTavusPalSystemPrompt(input.persona);
+  const packTail = usesPack
+    ? baseInstruction.slice(PAL_LIMIT, PAL_LIMIT + CTX_LIMIT - hangupBudget)
+    : baseInstruction.slice(0, CTX_LIMIT - hangupBudget);
+  const context = `${packTail}${hangupDirective}`.slice(0, CTX_LIMIT);
+
+  const { fullPalId, echoPalId } = await ensureRecruitAiPals(palPrompt);
   const palId = input.mode === "echo" ? echoPalId : fullPalId;
 
   const opening = buildOpeningLine(input.job, input.persona);
-  const context =
-    buildSystemInstruction(input.job, input.persona) +
-    (input.resume ? buildResumeNote(input.resume) : "") +
-    "\n\nTu parles uniquement en français. Perception visuelle et analyse émotionnelle désactivées.";
 
   const conversation = await createConversation({
     pal_id: palId,
     face_id: faceId,
     conversation_name: `RecruitAI · ${input.job.job_title}`.slice(0, 80),
-    conversational_context: context.slice(0, 8_000),
+    conversational_context: context.slice(0, CTX_LIMIT),
     custom_greeting: input.mode === "full" ? opening : undefined,
     test_mode: input.testMode === true,
     properties: {
@@ -67,7 +101,7 @@ export async function createTavusInterviewSession(input: {
       participant_left_timeout: 30,
       participant_absent_timeout: 180,
       enable_recording: false,
-      enable_closed_captions: true,
+      enable_closed_captions: false,
       languages: ["fr"],
     },
   });

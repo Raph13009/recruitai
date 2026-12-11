@@ -27,6 +27,41 @@ describe("parseLabPreference", () => {
       voiceProvider: "openai",
       voiceId: "marin",
       avatarProvider: "none",
+      faceId: null,
+    });
+  });
+
+  it("keeps Tavus Audrey / Thomas faceId", () => {
+    const pref = parseLabPreference(
+      JSON.stringify({
+        engine: "pipecat_recruitai_v1",
+        voiceProvider: "openai",
+        voiceId: "marin",
+        avatarProvider: "tavus",
+        faceId: "rff4f230c435",
+        at: new Date().toISOString(),
+      }),
+    );
+    expect(pref).toMatchObject({
+      avatarProvider: "tavus",
+      faceId: "rff4f230c435",
+    });
+  });
+
+  it("defaults unknown Tavus face to Audrey", () => {
+    const pref = parseLabPreference(
+      JSON.stringify({
+        engine: "pipecat_recruitai_v1",
+        voiceProvider: "openai",
+        voiceId: "marin",
+        avatarProvider: "tavus",
+        faceId: "unknown-face",
+        at: new Date().toISOString(),
+      }),
+    );
+    expect(pref).toMatchObject({
+      avatarProvider: "tavus",
+      faceId: "r8fbdfb197a8",
     });
   });
 
@@ -65,6 +100,7 @@ describe("parseLabPreference", () => {
       voiceProvider: "openai",
       avatarProvider: "none",
       avatarId: null,
+      faceId: null,
     });
     expect(pref?.voiceId).toBeTruthy();
   });

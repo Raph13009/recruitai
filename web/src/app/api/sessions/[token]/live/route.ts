@@ -4,17 +4,21 @@ import { getSessionContext, markStarted } from "@/lib/db";
 import { env } from "@/lib/env";
 import { createLiveToken } from "@/lib/gemini/token";
 import { plannedExperience } from "@/lib/interview/experience";
+import { resolveAgencyVisioRuntime } from "@/lib/interview/runtime";
 import { voiceGender } from "@/lib/interview/voices";
-import { createAvatarSessionToken, type AvatarSessionInfo } from "@/lib/liveavatar/client";
 import { createOpenAiRealtimeSession } from "@/lib/openai/realtime-session";
+import { getPromptPack } from "@/lib/prompt-packs/registry";
+import { isTavusQuotaError } from "@/lib/tavus/client";
+import { createTavusInterviewSession } from "@/lib/tavus/session";
 
 const MAX_RECONNECTS = 3;
 
 const bodySchema = z.object({ video: z.boolean().optional() });
 
 /**
- * Candidate interview live mint. Lab stacks live only under `/api/lab/*`
- * and must not override agency interviewer settings here.
+ * Candidate interview live mint from a job invite.
+ * System prompt = job prompt pack (Fideliance, …).
+ * Visio = Tavus Full with the face chosen in Réglages.
  */
 export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token]/live">) {
   const { token } = await ctx.params;
@@ -39,29 +43,61 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
   if ("error" in body) return body.error;
 
   const interviewer = agency.interviewer;
-  const persona = interviewer.persona_name;
+  const runtime = resolveAgencyVisioRuntime(interviewer);
+  const persona = runtime.persona;
   const planned = plannedExperience(interviewer);
+  const pack = getPromptPack(brief.prompt_pack_id ?? brief.scenario_id);
 
   if (planned.engine === "demo") {
     await markStarted(token, "audio", "demo");
     return Response.json({ engine: "demo", persona, masculineVoice: voiceGender(interviewer.voice) === "m" });
   }
 
+  const wantVideo = body.data.video !== false && planned.video;
+
+  // Primary path: Tavus Full + job system prompt + face from Réglages.
+  let tavusFallbackNotice: string | null = null;
+  if (wantVideo && runtime.useTavusFull && runtime.faceId) {
+    try {
+      const tavus = await createTavusInterviewSession({
+        mode: "full",
+        job: brief,
+        persona,
+        faceId: runtime.faceId,
+        faceCatalog: "agency",
+        resume: session.status === "in_progress" ? session.memory : undefined,
+      });
+      await markStarted(token, "avatar", "gemini");
+      return Response.json({
+        engine: "tavus_full",
+        persona,
+        resumed: false,
+        tavus,
+        notice: pack
+          ? `Entretien « ${brief.job_title} » · prompts pack · visage ${persona}.`
+          : null,
+      });
+    } catch (err) {
+      const quota = isTavusQuotaError(err);
+      console.error("[live] Tavus Full failed, falling back to audio", {
+        jobId: session.job_id,
+        packId: pack?.id ?? null,
+        faceId: runtime.faceId,
+        quota,
+        err,
+      });
+      tavusFallbackNotice = quota
+        ? `Visio indisponible : minutes Tavus épuisées (visage ${persona} non démarré). L’entretien continue en audio de secours — la voix n’est pas celle du visage choisi. Rechargez les minutes sur platform.tavus.io.`
+        : `Visio indisponible (${err instanceof Error ? err.message : "erreur"}). L’entretien continue en audio de secours.`;
+    }
+  }
+
   const voice = interviewer.voice || env.geminiVoice();
   const freshAttempt = session.status === "completed";
   const resumed = !freshAttempt && session.live_starts > 0 && session.engine === "gemini";
-
-  let avatar: AvatarSessionInfo | null = null;
-  let notice: string | null = null;
-  const wantVideo = body.data.video !== false && planned.video;
-
-  if (wantVideo) {
-    try {
-      avatar = await createAvatarSessionToken({ avatarId: interviewer.avatar_id });
-    } catch {
-      notice = "L'avatar vidéo n'est pas disponible pour le moment. L'entretien continue en audio.";
-    }
-  }
+  let notice: string | null =
+    tavusFallbackNotice ??
+    (wantVideo ? "La visio n'est pas disponible pour le moment. L'entretien continue en audio." : null);
 
   const wantOpenAi =
     Boolean(env.openaiApiKey()) &&
@@ -76,14 +112,14 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
         voice,
         resume: resumed ? session.memory : undefined,
       });
-      await markStarted(token, avatar ? "avatar" : "audio", "gemini");
+      await markStarted(token, "audio", "gemini");
       return Response.json({
         engine: "openai",
         persona,
         voice: openai.voice,
         resumed,
         openai,
-        avatar: avatar && { sessionToken: avatar.sessionToken, sandbox: avatar.sandbox },
+        avatar: null,
         notice,
       });
     } catch (err) {
@@ -101,14 +137,14 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
       voice,
       resume: resumed ? session.memory : undefined,
     });
-    await markStarted(token, avatar ? "avatar" : "audio", "gemini");
+    await markStarted(token, "audio", "gemini");
     return Response.json({
       engine: "gemini",
       persona,
       voice,
       resumed,
       gemini: { token: live.token, model: live.model, config: live.config },
-      avatar: avatar && { sessionToken: avatar.sessionToken, sandbox: avatar.sandbox },
+      avatar: null,
       notice,
     });
   } catch (err) {

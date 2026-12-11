@@ -26,7 +26,13 @@ export function Lobby({
 }: {
   payload: CandidateSessionPayload;
   mic: { state: MicState; enable: () => Promise<boolean>; getLevel: () => number };
-  camera: { stream: MediaStream | null; on: boolean; error: string | null; toggle: () => void };
+  camera: {
+    stream: MediaStream | null;
+    on: boolean;
+    error: string | null;
+    requesting?: boolean;
+    toggle: () => void;
+  };
   joining: boolean;
   error: string | null;
   onJoin: () => void;
@@ -71,8 +77,15 @@ export function Lobby({
                   off={<MicOffIcon />}
                 />
                 <RoundToggle
-                  label={camera.on ? "Couper la caméra" : "Activer la caméra (facultatif)"}
+                  label={
+                    camera.requesting
+                      ? "Activation de la caméra…"
+                      : camera.on
+                        ? "Couper la caméra"
+                        : "Activer la caméra (facultatif)"
+                  }
                   active={camera.on}
+                  busy={camera.requesting === true}
                   onClick={camera.toggle}
                   on={<VideoIcon />}
                   off={<VideoOffIcon />}

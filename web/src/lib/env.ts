@@ -26,6 +26,8 @@ export const env = {
   geminiApiKey: () => read("GEMINI_API_KEY", "google_api_key"),
   geminiModel: () => read("GEMINI_LIVE_MODEL") ?? "gemini-4-live",
   geminiVoice: () => read("GEMINI_VOICE") ?? "Kore",
+  /** Small model for post-call factual report extraction from transcript. */
+  geminiReportModel: () => read("GEMINI_REPORT_MODEL") ?? "gemini-3.1-flash-lite",
 
   // --- Voice: OpenAI Realtime (local / test only; Gemini remains default + production fallback) ---
   openaiApiKey: () => read("OPENAI_API_KEY"),

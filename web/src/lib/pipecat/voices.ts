@@ -15,18 +15,11 @@ export const LAB_PIPECAT_VOICES = [
     label: "OpenAI · Ash · homme",
   },
   {
-    id: "XrExE9yKIg1WjnnlVkGX",
+    id: "k95HgrXsz0gsDRd9c0I3",
     ttsProvider: "elevenlabs" as const,
-    name: "Matilda",
+    name: "Camille RH",
     gender: "f" as const,
-    label: "ElevenLabs · Matilda · femme",
-  },
-  {
-    id: "JBFqnCBsd6RMkjVDRZzb",
-    ttsProvider: "elevenlabs" as const,
-    name: "George",
-    gender: "m" as const,
-    label: "ElevenLabs · George · homme",
+    label: "ElevenLabs · Camille RH · femme FR",
   },
   {
     id: "hM0Wfdna4EFyU9JwdQCc",
@@ -55,8 +48,18 @@ export const LAB_STT_OPTIONS = [
   },
 ] as const;
 
+/** Old Matilda / George / Bella / Daniel → Camille RH. */
+const LEGACY_ELEVENLABS_VOICE_IDS: Record<string, string> = {
+  XrExE9yKIg1WjnnlVkGX: "k95HgrXsz0gsDRd9c0I3",
+  JBFqnCBsd6RMkjVDRZzb: "k95HgrXsz0gsDRd9c0I3",
+  hpp4J3VqNfWAUOO0d1Us: "k95HgrXsz0gsDRd9c0I3",
+  hpp4J3VqNfWAUOO0d1kS: "k95HgrXsz0gsDRd9c0I3",
+  onwK4e9ZLuTAKqWW03F9: "k95HgrXsz0gsDRd9c0I3",
+};
+
 export function findLabPipecatVoice(voiceId: string | null | undefined) {
-  const id = (voiceId ?? "").trim();
+  const raw = (voiceId ?? "").trim();
+  const id = LEGACY_ELEVENLABS_VOICE_IDS[raw] ?? raw;
   return LAB_PIPECAT_VOICES.find((v) => v.id === id) ?? LAB_PIPECAT_VOICES[0];
 }
 

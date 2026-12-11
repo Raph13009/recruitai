@@ -6,6 +6,11 @@ import { withBranding } from "@/lib/branding";
 import { env } from "@/lib/env";
 import { DEFAULT_PERSONA, renderDisclosure } from "@/lib/interview/prompt";
 import { toJobBrief, type JobBrief } from "@/lib/job";
+import {
+  agencyFaceById,
+  defaultAgencyTavusFaceId,
+  isAgencyTavusFaceId,
+} from "@/lib/tavus/faces-shared";
 
 /**
  * Fixed ids of the demo agency, its job and interview config. The same ids are seeded in the
@@ -24,12 +29,13 @@ export const DEMO_ACCOUNT = { email: "demo@interim-express.example", password: "
 export const jobBrief = (job: Job): JobBrief => toJobBrief(job.facts);
 
 export function defaultInterviewer(): InterviewerSettings {
+  const face = agencyFaceById(defaultAgencyTavusFaceId());
   return {
-    persona_name: DEFAULT_PERSONA,
+    persona_name: face?.name ?? DEFAULT_PERSONA,
     voice: env.geminiVoice(),
     video_enabled: true,
-    avatar_id: null,
-    avatar_name: null,
+    avatar_id: face?.id ?? null,
+    avatar_name: face?.name ?? null,
     avatar_preview_url: null,
   };
 }
@@ -41,7 +47,20 @@ export function withInterviewer<
     branding?: AgencyBranding | null;
   },
 >(agency: T): Omit<T, "interviewer"> & { interviewer: InterviewerSettings } {
-  return { ...agency, interviewer: { ...defaultInterviewer(), ...(agency.interviewer ?? {}) } };
+  const interviewer: InterviewerSettings = {
+    ...defaultInterviewer(),
+    ...(agency.interviewer ?? {}),
+  };
+  // Visio on + no curated face → fill agency default so post invites can run Tavus Full.
+  if (interviewer.video_enabled && !isAgencyTavusFaceId(interviewer.avatar_id)) {
+    const face = agencyFaceById(defaultAgencyTavusFaceId());
+    if (face) {
+      interviewer.avatar_id = face.id;
+      interviewer.avatar_name = interviewer.avatar_name || face.name;
+      interviewer.persona_name = interviewer.persona_name?.trim() || face.name;
+    }
+  }
+  return { ...agency, interviewer };
 }
 
 /** Agencies read from a store always carry interviewer settings and branding (older rows get defaults). */

@@ -1,11 +1,13 @@
 import { z } from "zod";
-import btp from "@/data/scenarios/btp-second-oeuvre.json";
-import commerce from "@/data/scenarios/commerce-rayon.json";
-import industrie from "@/data/scenarios/industrie-production.json";
-import insee from "@/data/scenarios/insee-presidence.json";
-import logistique from "@/data/scenarios/logistique-urgent.json";
-import restauration from "@/data/scenarios/restauration-evenement.json";
-import { formatFrDate, type JobFacts } from "@/lib/job";
+import fideliance from "@/data/scenarios/fideliance-comptable.json";
+import { formatFrDate, getDemoJobFacts, resolveStartDate, type JobFacts } from "@/lib/job";
+import {
+  listPromptPacks,
+  promptPackJobFacts,
+  resolvePromptPackId,
+  type PromptPackMeta,
+} from "@/lib/prompt-packs/registry";
+import { createHash } from "node:crypto";
 
 const introductionSchema = z.object({
   job_title_spoken: z.string().min(1),
@@ -40,39 +42,17 @@ const scenarioSchema = z.object({
 
 export type DemoScenario = z.infer<typeof scenarioSchema>;
 
-/** Stable demo job/config ids per scenario (same on every server). */
+/** Stable demo job/config ids (same on every server). */
 const SCENARIO_IDS: Record<string, { job: string; config: string }> = {
-  "logistique-urgent": {
+  "fideliance-comptable": {
     job: "00000000-0000-4000-8000-000000000003",
     config: "00000000-0000-4000-8000-000000000004",
   },
-  "industrie-production": {
-    job: "00000000-0000-4000-8000-000000000013",
-    config: "00000000-0000-4000-8000-000000000014",
-  },
-  "restauration-evenement": {
-    job: "00000000-0000-4000-8000-000000000023",
-    config: "00000000-0000-4000-8000-000000000024",
-  },
-  "btp-second-oeuvre": {
-    job: "00000000-0000-4000-8000-000000000033",
-    config: "00000000-0000-4000-8000-000000000034",
-  },
-  "commerce-rayon": {
-    job: "00000000-0000-4000-8000-000000000043",
-    config: "00000000-0000-4000-8000-000000000044",
-  },
-  "insee-presidence": {
-    job: "00000000-0000-4000-8000-000000000053",
-    config: "00000000-0000-4000-8000-000000000054",
-  },
 };
 
-const RAW = [logistique, industrie, restauration, btp, commerce, insee] as const;
+export const DEMO_SCENARIOS: DemoScenario[] = [scenarioSchema.parse(fideliance)];
 
-export const DEMO_SCENARIOS: DemoScenario[] = RAW.map((raw) => scenarioSchema.parse(raw));
-
-export const DEFAULT_SCENARIO_ID = "logistique-urgent";
+export const DEFAULT_SCENARIO_ID = "fideliance-comptable";
 
 export function getScenario(id: string | null | undefined): DemoScenario | undefined {
   if (!id) return undefined;
@@ -84,8 +64,7 @@ export function requireScenario(id: string | null | undefined): DemoScenario {
 }
 
 export function scenarioResourceIds(scenarioId: string): { job: string; config: string } {
-  const ids = SCENARIO_IDS[scenarioId] ?? SCENARIO_IDS[DEFAULT_SCENARIO_ID];
-  return ids;
+  return SCENARIO_IDS[scenarioId] ?? SCENARIO_IDS[DEFAULT_SCENARIO_ID];
 }
 
 /** JobFacts stored on the session's job, including scenario metadata for the prompt. */
@@ -94,33 +73,21 @@ export function scenarioToJobFacts(scenario: DemoScenario): JobFacts & {
   first_question: string;
   job_title_spoken: string;
 } {
-  const salary = scenario.job_facts.gross_hourly_salary_eur;
-  const salaryFr = salary.toFixed(2).replace(".", ",");
-  const leadership = scenario.interview_mode === "short_leadership";
+  // Canonical fiche = demo_job.json (Fideliance comptable). Scenario supplies spoken intro only.
+  const base = getDemoJobFacts();
   return {
-    agency: scenario.agency,
-    job_title: scenario.job_facts.position,
-    location: scenario.job_facts.city,
-    contract: scenario.job_facts.contract,
-    salary_gross_hourly_eur: salary,
-    salary_note: leadership
-      ? "Rémunération statutaire — non discutée dans cet entretien court"
-      : `${salaryFr} € brut de l'heure`,
-    working_hours: [...scenario.job_facts.hours],
-    tasks: scenario.job_facts.duties.join(", "),
-    experience: scenario.job_facts.experience,
-    start_date_rule: scenario.job_facts.start_date,
-    disclaimer: "Toutes les informations de ce poste sont fictives.",
+    ...base,
     scenario_id: scenario.id,
     first_question: scenario.introduction.first_question,
     job_title_spoken: scenario.introduction.job_title_spoken,
-    interview_mode: scenario.interview_mode ?? "interim",
+    interview_mode: scenario.interview_mode ?? base.interview_mode ?? "interim",
     guide_questions: scenario.guide_questions,
   };
 }
 
 export function scenarioStartDateFr(scenario: DemoScenario): string {
-  return formatFrDate(scenario.job_facts.start_date);
+  const rule = scenario.job_facts.start_date;
+  return formatFrDate(resolveStartDate(rule === "next_monday" ? "next_monday" : rule));
 }
 
 export function listScenarioCards() {
@@ -130,14 +97,60 @@ export function listScenarioCards() {
     sector: s.sector,
     city: s.job_facts.city,
     position: s.job_facts.position,
-    featured: ["insee-presidence", "logistique-urgent", "industrie-production"].includes(s.id),
+    featured: true,
   }));
 }
 
-/** Demo scenario posts for a new recruiter agency (agency name overridden). Skip internal-only demos. */
+/** Postes seeded from system-prompt packs (Fideliance Comptable, …). */
 export function starterJobFacts(agencyName: string): JobFacts[] {
-  return DEMO_SCENARIOS.filter((scenario) => scenario.agency_starter !== false).map((scenario) => ({
-    ...scenarioToJobFacts(scenario),
-    agency: agencyName,
-  }));
+  return listPromptPacks().map((pack) => promptPackJobFacts(pack, agencyName));
+}
+
+/** Stable job UUID per agency + pack — inserts stay idempotent across refreshes. */
+export function promptPackJobId(agencyId: string, packId: string): string {
+  const bytes = createHash("sha256").update(`recruitai-pack-job:${agencyId}:${packId}`).digest().subarray(0, 16);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = Buffer.from(bytes).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** True if this job row already represents the given prompt pack. */
+export function jobMatchesPromptPack(
+  job: { title?: string; facts: { scenario_id?: string; prompt_pack_id?: string; job_title?: string } },
+  pack: PromptPackMeta | string,
+): boolean {
+  const packMeta = typeof pack === "string" ? listPromptPacks().find((p) => p.id === pack) : pack;
+  const packId = typeof pack === "string" ? pack : pack.id;
+  const resolved = resolvePromptPackId(job.facts.prompt_pack_id ?? job.facts.scenario_id);
+  if (resolved === packId) return true;
+  if (!packMeta) return false;
+  const title = (job.title ?? job.facts.job_title ?? "").trim();
+  return title === packMeta.title;
+}
+
+/** Old multi-scenario seed packs — purged from Postes on next dashboard load. */
+export const LEGACY_STARTER_SCENARIO_IDS = [
+  "logistique-urgent",
+  "industrie-production",
+  "restauration-evenement",
+  "btp-second-oeuvre",
+  "commerce-rayon",
+  "insee-presidence",
+] as const;
+
+const LEGACY_TITLES = new Set([
+  "Agent de quai / manutentionnaire",
+  "Agent de quai",
+  "Employé de mise en rayon",
+  "Opérateur de production",
+  "Serveur / Serveuse événementiel",
+  "Ouvrier second œuvre",
+  "Président(e) — démonstration courte",
+]);
+
+export function isLegacyStarterJob(job: { title: string; facts: { scenario_id?: string } }): boolean {
+  const sid = job.facts.scenario_id;
+  if (sid && (LEGACY_STARTER_SCENARIO_IDS as readonly string[]).includes(sid)) return true;
+  return LEGACY_TITLES.has(job.title);
 }

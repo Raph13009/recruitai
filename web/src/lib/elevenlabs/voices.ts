@@ -1,29 +1,10 @@
-/** Curated ElevenLabs voices for the Lab (2F + 2M + personal clone). */
+/** Curated ElevenLabs voices for the Lab (RH FR + personal clone). */
 export const LAB_ELEVENLABS_VOICES = [
   {
-    id: "XrExE9yKIg1WjnnlVkGX",
-    name: "Matilda",
+    id: "k95HgrXsz0gsDRd9c0I3",
+    name: "Camille RH",
     gender: "f" as const,
-    tone: "professionnelle, claire",
-  },
-  {
-    // Workspace voice_id (not the slug "bella" — Realtime rejects that name).
-    id: "hpp4J3VqNfWAUOO0d1Us",
-    name: "Bella",
-    gender: "f" as const,
-    tone: "chaleureuse, dynamique",
-  },
-  {
-    id: "JBFqnCBsd6RMkjVDRZzb",
-    name: "George",
-    gender: "m" as const,
-    tone: "chaleureux, narratif",
-  },
-  {
-    id: "onwK4e9ZLuTAKqWW03F9",
-    name: "Daniel",
-    gender: "m" as const,
-    tone: "posé, radio",
+    tone: "RH française, accent FR, professionnelle",
   },
   {
     id: "hM0Wfdna4EFyU9JwdQCc",
@@ -36,9 +17,13 @@ export const LAB_ELEVENLABS_VOICES = [
 
 export type LabElevenLabsVoiceId = (typeof LAB_ELEVENLABS_VOICES)[number]["id"];
 
-/** Old Lab typo for Bella — remap so saved prefs still mint. */
+/** Legacy Lab voice IDs → Camille RH (saved prefs / cookies). */
 const VOICE_ID_ALIASES: Record<string, string> = {
-  hpp4J3VqNfWAUOO0d1kS: "hpp4J3VqNfWAUOO0d1Us",
+  hpp4J3VqNfWAUOO0d1kS: "k95HgrXsz0gsDRd9c0I3",
+  hpp4J3VqNfWAUOO0d1Us: "k95HgrXsz0gsDRd9c0I3",
+  XrExE9yKIg1WjnnlVkGX: "k95HgrXsz0gsDRd9c0I3",
+  JBFqnCBsd6RMkjVDRZzb: "k95HgrXsz0gsDRd9c0I3",
+  onwK4e9ZLuTAKqWW03F9: "k95HgrXsz0gsDRd9c0I3",
 };
 
 export function resolveLabElevenLabsVoice(voiceId: string | null | undefined): string {

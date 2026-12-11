@@ -3,6 +3,7 @@ import { fail, readJson, recruiterOr401 } from "@/lib/api";
 import { canManageAgency } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
 import { findLabPipecatVoice, normalizeLabSttProvider } from "@/lib/pipecat/voices";
+import { defaultLabTavusFaceId, isLabTavusFaceId } from "@/lib/tavus/faces-shared";
 import {
   engineFromPromptMode,
   LAB_COOKIE,
@@ -15,10 +16,11 @@ import {
 const bodySchema = z.object({
   promptMode: z.enum(["reference", "recruitai-v1"]).optional(),
   sttProvider: z.enum(["openai", "deepgram"]).optional(),
-  voiceProvider: z.enum(["openai", "elevenlabs"]),
+  voiceProvider: z.enum(["openai", "elevenlabs"]).optional(),
   voiceId: z.string().nullable().optional(),
-  avatarProvider: z.literal("none").optional(),
+  avatarProvider: z.enum(["none", "tavus"]).optional(),
   avatarId: z.string().nullable().optional(),
+  faceId: z.string().nullable().optional(),
 });
 
 export async function GET(req: Request) {
@@ -35,6 +37,7 @@ export async function GET(req: Request) {
     openai: Boolean(env.openaiApiKey()),
     elevenlabs: Boolean(env.elevenLabsApiKey()),
     deepgram: env.pipecatDeepgram(),
+    tavus: Boolean(env.tavusExperimental() && env.tavusApiKey()),
     engines: LAB_ENGINES,
     preference: pref,
   });
@@ -48,33 +51,34 @@ export async function POST(req: Request) {
   const parsed = await readJson(req, bodySchema);
   if ("error" in parsed) return parsed.error;
 
-  if (!env.pipecatReady()) return fail("Pipecat Lab désactivé (PIPECAT_READY).", 503);
-
-  const voice = findLabPipecatVoice(parsed.data.voiceId);
-  if (voice.ttsProvider !== parsed.data.voiceProvider) {
-    return fail("Voix / fournisseur TTS incohérents.", 400);
-  }
-  if (voice.ttsProvider === "openai" && !env.openaiApiKey()) {
-    return fail("OPENAI_API_KEY manquant.", 503);
-  }
-  if (voice.ttsProvider === "elevenlabs" && !env.elevenLabsApiKey()) {
-    return fail("ELEVENLABS_API_KEY manquant.", 503);
-  }
-
-  const sttProvider = normalizeLabSttProvider(parsed.data.sttProvider);
-  if (sttProvider === "deepgram" && !env.pipecatDeepgram()) {
-    return fail("Deepgram STT désactivé (PIPECAT_DEEPGRAM).", 503);
-  }
-
+  const avatarProvider = parsed.data.avatarProvider === "tavus" ? "tavus" : "none";
   const promptMode = (parsed.data.promptMode ?? "recruitai-v1") as LabPromptMode;
+  const voice = findLabPipecatVoice(parsed.data.voiceId);
+  const sttProvider = normalizeLabSttProvider(parsed.data.sttProvider);
+
+  if (avatarProvider === "tavus") {
+    if (!env.tavusExperimental() || !env.tavusApiKey()) {
+      return fail("Tavus non configuré.", 503);
+    }
+  } else if (!env.pipecatReady()) {
+    return fail("Pipecat Lab désactivé (PIPECAT_READY).", 503);
+  }
+
+  const faceId =
+    avatarProvider === "tavus"
+      ? typeof parsed.data.faceId === "string" && isLabTavusFaceId(parsed.data.faceId)
+        ? parsed.data.faceId
+        : defaultLabTavusFaceId()
+      : null;
+
   const pref: LabPreference = {
     engine: engineFromPromptMode(promptMode),
     sttProvider,
     voiceProvider: voice.ttsProvider,
     voiceId: voice.id,
-    avatarProvider: "none",
+    avatarProvider,
     avatarId: null,
-    faceId: null,
+    faceId,
     at: new Date().toISOString(),
   };
   const value = encodeURIComponent(JSON.stringify(pref));

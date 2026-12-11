@@ -57,7 +57,11 @@ def _read(name: str) -> str:
 
 
 def _strip_meta_headings(md: str) -> str:
-    """Keep model-facing content; drop our internal priority/provenance lines."""
+    """Keep model-facing content; drop our internal priority/provenance lines.
+
+    Pipecat has no Tavus ``end_call`` tool: rewrite those lines to a verbal stop
+    so closing / guardrails still force an immediate hang-up behaviour.
+    """
     lines: list[str] = []
     for line in md.splitlines():
         stripped = line.strip()
@@ -71,7 +75,22 @@ def _strip_meta_headings(md: str) -> str:
             continue
         if stripped.startswith("**Note :**") and ("Phoenix" in stripped or "Tavus" in stripped):
             continue
-        if "Phoenix" in stripped or "end_call" in stripped:
+        if "Phoenix" in stripped:
+            continue
+        if "end_call" in stripped:
+            # Drop pure tool-invocation lines; keep oral close intent on mixed lines.
+            lower = stripped.lower()
+            if "appelle" in lower or "outil" in lower or stripped.startswith("Puis "):
+                lines.append(
+                    "- Après l'au revoir : cesse immédiatement de parler ; "
+                    "le client coupe la session."
+                )
+                continue
+            cleaned = (
+                stripped.replace("`end_call`", "la fin de session")
+                .replace("end_call", "la fin de session")
+            )
+            lines.append(cleaned)
             continue
         lines.append(line)
     return "\n".join(lines).strip()
