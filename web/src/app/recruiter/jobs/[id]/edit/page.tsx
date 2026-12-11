@@ -9,12 +9,18 @@ export const metadata = { title: "Modifier le poste" };
 
 export default function EditJobPage({ params }: PageProps<"/recruiter/jobs/[id]/edit">) {
   return (
+    <Suspense fallback={<EditShell />}>
+      <Edit params={params} />
+    </Suspense>
+  );
+}
+
+function EditShell() {
+  return (
     <>
       <PageHeader crumbs={[{ label: "Postes", href: "/recruiter/jobs" }, { label: "Modifier" }]} />
       <PageBody className="max-w-3xl">
-        <Suspense fallback={<PageSkeleton />}>
-          <Edit params={params} />
-        </Suspense>
+        <PageSkeleton />
       </PageBody>
     </>
   );
@@ -26,8 +32,17 @@ async function Edit({ params }: Pick<PageProps<"/recruiter/jobs/[id]/edit">, "pa
   if (!job) notFound();
   return (
     <>
-      <PageIntro title={`Modifier : ${job.title}`} description="Les entretiens déjà passés gardent la fiche telle qu’elle était." />
-      <JobForm job={job} />
+      <PageHeader
+        crumbs={[
+          { label: "Postes", href: "/recruiter/jobs" },
+          { label: job.title, href: `/recruiter/jobs/${job.id}` },
+          { label: "Modifier" },
+        ]}
+      />
+      <PageBody className="max-w-3xl">
+        <PageIntro title={`Modifier : ${job.title}`} description="Les entretiens déjà passés gardent la fiche telle qu’elle était." />
+        <JobForm job={job} />
+      </PageBody>
     </>
   );
 }

@@ -7,9 +7,13 @@ import { text, type FormState } from "@/app/actions/form-state";
 import { requireOwner } from "@/lib/auth/dal";
 import { getJob, setJobStatus, upsertJob } from "@/lib/db";
 import { formatEur } from "@/lib/format";
+import { generateJobFromBrief } from "@/lib/interview/generate-job-from-brief";
 import { isIsoDate, jobFactsSchema } from "@/lib/job";
 import { loadPackSectionSnapshots } from "@/lib/prompt-packs/assemble";
 import { PROMPT_SECTION_KEYS, sanitizePromptOverrides } from "@/lib/prompt-packs/sections";
+
+const MAX_BRIEF_TEXT = 40_000;
+const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
 const formSchema = z.object({
   job_title: z.string().min(2, "Donnez un intitulé au poste.").max(120),
@@ -30,11 +34,70 @@ const formSchema = z.object({
   fictional: z.boolean(),
 });
 
-/** Updates an existing job sheet. Creating a new job is not allowed (posts come from prompt packs). */
+/**
+ * Creates a job from a human brief (texte and/or PDF).
+ * Gemini fills the fiche + every Fideliance pack section as templates.
+ */
+export async function createJobFromBrief(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const recruiter = await requireOwner();
+  const briefText = String(formData.get("brief_text") ?? "").trim().slice(0, MAX_BRIEF_TEXT);
+  const values = { brief_text: briefText };
+
+  const file = formData.get("brief_pdf");
+  let pdf: { bytes: Buffer; mimeType: string; fileName?: string } | undefined;
+  if (file instanceof File && file.size > 0) {
+    if (file.size > MAX_PDF_BYTES) {
+      return { error: "PDF trop volumineux (8 Mo max).", values };
+    }
+    const mime = file.type || "application/pdf";
+    if (!mime.includes("pdf") && !file.name.toLowerCase().endsWith(".pdf")) {
+      return { error: "Importez un fichier PDF.", values };
+    }
+    const bytes = Buffer.from(await file.arrayBuffer());
+    pdf = { bytes, mimeType: "application/pdf", fileName: file.name };
+  }
+
+  if (!briefText && !pdf) {
+    return {
+      error: "Collez le brief ou importez un PDF.",
+      fieldErrors: { brief_text: "Brief ou PDF requis." },
+      values,
+    };
+  }
+
+  let jobId: string;
+  try {
+    const { facts } = await generateJobFromBrief({
+      agencyName: recruiter.agency.name,
+      text: briefText || undefined,
+      pdf,
+    });
+    const job = await upsertJob(recruiter.agency.id, {
+      facts,
+      status: "open",
+      create: true,
+    });
+    if (!job) return { error: "Enregistrement du poste impossible.", values };
+    jobId = job.id;
+  } catch (err) {
+    const message =
+      err instanceof Error && err.message
+        ? err.message
+        : "La génération a échoué. Réessayez avec un brief plus clair.";
+    console.error("[createJobFromBrief]", err);
+    return { error: message, values };
+  }
+  redirect(`/recruiter/jobs/${jobId}`);
+}
+
+/** Updates an existing job sheet (fiche fields). */
 export async function saveJob(_previous: FormState, formData: FormData): Promise<FormState> {
   const recruiter = await requireOwner();
   const id = text(formData, "id") || undefined;
-  if (!id) return { error: "La création de poste est désactivée." };
+  if (!id) return { error: "Poste introuvable — utilisez « Nouveau poste » pour créer depuis un brief." };
   const startMode = text(formData, "start_mode");
   const values = {
     job_title: text(formData, "job_title"),

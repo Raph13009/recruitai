@@ -19,6 +19,11 @@ export const jobFactsSchema = z.object({
   /** System-prompt pack id (bot/interview_config). Prefer this over scenario_id when set. */
   prompt_pack_id: z.string().optional(),
   /**
+   * How the job row was created.
+   * `brief_import` = generated from a client brief (texte/PDF); never deleted by pack sync.
+   */
+  job_origin: z.enum(["brief_import"]).optional(),
+  /**
    * Optional per-job overrides of pack sections (versioned).
    * Unknown keys are rejected; empty bodies fall back to the pack default.
    */

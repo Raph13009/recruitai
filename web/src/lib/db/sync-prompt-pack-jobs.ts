@@ -10,8 +10,12 @@ export type PromptPackJobWriter = {
   deleteJobs: (agencyId: string, jobIds: string[]) => Promise<void>;
 };
 
+function isBriefImport(job: Job): boolean {
+  return (job.facts as { job_origin?: string }).job_origin === "brief_import";
+}
+
 /**
- * One job row per prompt pack. Dedupes title/pack clones left by earlier racey seeds.
+ * One catalog job row per prompt pack. Never touches jobs created from a client brief.
  */
 export async function syncPromptPackJobs(
   agencyId: string,
@@ -23,8 +27,9 @@ export async function syncPromptPackJobs(
   for (const pack of listPromptPacks()) {
     const facts = promptPackJobFacts(pack, agencyName);
     const stableId = promptPackJobId(agencyId, pack.id);
+    // Ignore brief_import jobs that reuse the same pack id for section defaults.
     const matches = jobs
-      .filter((j) => jobMatchesPromptPack(j, pack))
+      .filter((j) => !isBriefImport(j) && jobMatchesPromptPack(j, pack))
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
 
     const keep = matches.find((j) => j.id === stableId) ?? matches[0];
