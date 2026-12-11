@@ -104,8 +104,8 @@ export const env = {
   sessionSecret: () => read("SESSION_SECRET"),
   /** One-click sign-in to the seeded demo agency. Off in production unless asked for. */
   demoLogin: () => flag("ALLOW_DEMO_LOGIN", !isProduction()),
-  /** Public "try the interview" page (/demo). It can spend voice/avatar credits: turn off if needed. */
-  publicDemo: () => flag("PUBLIC_DEMO", true),
+  /** Public try-the-interview page was removed. Stays off so no caller can open a public demo session. */
+  publicDemo: () => flag("PUBLIC_DEMO", false),
 
   // --- Email (Resend). Absent key = invitations still create links; email is skipped locally. ---
   resendApiKey: () => read("RESEND_API_KEY"),

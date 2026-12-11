@@ -56,7 +56,10 @@ export const publicDemoJob: StoreApi["publicDemoJob"] = (...a) => store().public
 
 // Interviews, recruiter side
 export const createSession: StoreApi["createSession"] = (...a) => store().createSession(...a);
-export const createPublicDemoSession: StoreApi["createPublicDemoSession"] = (...a) => store().createPublicDemoSession(...a);
+export const createPublicDemoSession: StoreApi["createPublicDemoSession"] = async (...a) => {
+  if (!env.publicDemo()) return null;
+  return store().createPublicDemoSession(...a);
+};
 export const listSessions: StoreApi["listSessions"] = (...a) => store().listSessions(...a);
 export const getSession: StoreApi["getSession"] = (...a) => store().getSession(...a);
 export const updateSessionReview: StoreApi["updateSessionReview"] = (...a) => store().updateSessionReview(...a);

@@ -64,7 +64,7 @@ services:
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://siveva.com}
       RECRUITAI_DATA_DIR: /data
       ALLOW_DEMO_LOGIN: ${ALLOW_DEMO_LOGIN:-false}
-      PUBLIC_DEMO: ${PUBLIC_DEMO:-true}
+      PUBLIC_DEMO: ${PUBLIC_DEMO:-false}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-4-live}
       GEMINI_VOICE: ${GEMINI_VOICE:-Kore}
