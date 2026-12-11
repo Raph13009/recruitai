@@ -12,8 +12,9 @@ import {
 import { query, withTransaction } from "@/lib/db/pg";
 import type {
   Agency, AgencyBranding, AgencyInvite, EndReason, InterviewConfig, InterviewEngineKind, InterviewMode,
-  InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter, RecruiterRole, Report, TranscriptRole,
-  TranscriptTurn, UpdateRecruiterRoleResult,
+  DraftJobAdminRow, InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter, RecruiterRole, Report,
+  SupportTicket, SupportTicketAdminRow, SupportTicketCategory, TranscriptRole, TranscriptTurn,
+  UpdateRecruiterRoleResult,
 } from "@/lib/db/types";
 import { env } from "@/lib/env";
 import { applyFact, emptyMemory, type CandidateMemory, type FactInput } from "@/lib/interview/memory";
@@ -242,6 +243,60 @@ export async function revokeAgencyInvite(agencyId: string, inviteId: string): Pr
   return (rowCount ?? 0) > 0;
 }
 
+export async function createSupportTicket(input: {
+  agencyId: string;
+  recruiterId: string;
+  category: SupportTicketCategory;
+  subject: string;
+  message: string;
+}): Promise<SupportTicket> {
+  const { rows } = await query<SupportTicket>(
+    `insert into support_tickets
+       (agency_id, recruiter_id, category, subject, message, status, created_at, closed_at, closure_message)
+     values ($1, $2, $3, $4, $5, 'open', $6, null, null)
+     returning *`,
+    [input.agencyId, input.recruiterId, input.category, input.subject.trim(), input.message.trim(), now()],
+  );
+  if (!rows[0]) throw new Error("createSupportTicket: insert returned no row");
+  return rows[0];
+}
+
+export async function listSupportTicketsForRecruiter(recruiterId: string): Promise<SupportTicket[]> {
+  const { rows } = await query<SupportTicket>(
+    `select * from support_tickets where recruiter_id = $1 order by created_at desc`,
+    [recruiterId],
+  );
+  return rows;
+}
+
+export async function listAllSupportTickets(): Promise<SupportTicketAdminRow[]> {
+  const { rows } = await query<SupportTicketAdminRow>(
+    `select t.*,
+            coalesce(a.name, '—') as agency_name,
+            coalesce(r.full_name, '—') as recruiter_name,
+            coalesce(r.email, '—') as recruiter_email
+     from support_tickets t
+     left join agencies a on a.id = t.agency_id
+     left join recruiters r on r.id = t.recruiter_id
+     order by t.created_at desc`,
+  );
+  return rows;
+}
+
+export async function closeSupportTicket(
+  ticketId: string,
+  closureMessage: string | null,
+): Promise<SupportTicket | null> {
+  const { rows } = await query<SupportTicket>(
+    `update support_tickets
+     set status = 'closed', closed_at = $2, closure_message = $3
+     where id = $1 and status = 'open'
+     returning *`,
+    [ticketId, now(), closureMessage?.trim() || null],
+  );
+  return rows[0] ?? null;
+}
+
 export async function updateAgencyRecruiterRole(input: {
   agencyId: string; actorId: string; targetId: string; role: RecruiterRole;
 }): Promise<UpdateRecruiterRoleResult> {
@@ -346,6 +401,18 @@ export async function setJobStatus(agencyId: string, id: string, status: JobStat
     [status, now(), id, agencyId],
   );
   return rows[0] ?? null;
+}
+
+/** Beta draft jobs awaiting platform-admin approval (all agencies). */
+export async function listDraftJobsForAdmin(): Promise<DraftJobAdminRow[]> {
+  const { rows } = await query<DraftJobAdminRow>(
+    `select j.*, coalesce(a.name, '—') as agency_name
+     from jobs j
+     left join agencies a on a.id = j.agency_id
+     where j.status = 'draft'
+     order by j.created_at desc`,
+  );
+  return rows;
 }
 
 export async function ensureDemoScenarioJob(scenarioId?: string | null): Promise<Job | null> {

@@ -18,9 +18,10 @@ import {
 import { readDurableBag, writeDurableBag } from "@/lib/db/persist";
 import { agencyAdminId, canSetRecruiterRole, withRole } from "@/lib/auth/permissions";
 import type {
-  Agency, AgencyBranding, AgencyInvite, EndReason, InterviewConfig, InterviewEngineKind, InterviewMode,
-  InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter, RecruiterRole, Report, TranscriptRole,
-  TranscriptTurn, UpdateRecruiterRoleResult,
+  Agency, AgencyBranding, AgencyInvite, DraftJobAdminRow, EndReason, InterviewConfig, InterviewEngineKind,
+  InterviewMode, InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter, RecruiterRole, Report,
+  SupportTicket, SupportTicketAdminRow, SupportTicketCategory, TranscriptRole, TranscriptTurn,
+  UpdateRecruiterRoleResult,
 } from "@/lib/db/types";
 import { env } from "@/lib/env";
 import { applyFact, emptyMemory, type CandidateMemory, type FactInput } from "@/lib/interview/memory";
@@ -43,6 +44,7 @@ interface Store {
   agencies: Agency[];
   recruiters: StoredRecruiter[];
   agency_invites: AgencyInvite[];
+  support_tickets: SupportTicket[];
   jobs: Job[];
   interview_configs: InterviewConfig[];
   sessions: InterviewSession[];
@@ -87,8 +89,9 @@ function load(): Store | null {
   ];
   if (!tables.every((t) => Array.isArray(parsed[t]))) return null;
   const store = parsed as Store;
-  // Older persisted files predate team invites.
+  // Older persisted files predate team invites / support tickets.
   if (!Array.isArray(store.agency_invites)) store.agency_invites = [];
+  if (!Array.isArray(store.support_tickets)) store.support_tickets = [];
   return store;
   } catch {
     return null;
@@ -157,6 +160,7 @@ function seed(): Store {
   const config: InterviewConfig = { ...newConfig(job), id: DEMO_IDS.config };
   const store: Store = {
     agency_invites: [],
+    support_tickets: [],
     agencies: [agency], recruiters: [recruiter], jobs: [job], interview_configs: [config],
     sessions: [], transcripts: [], reports: [],
   };
@@ -474,6 +478,77 @@ export async function revokeAgencyInvite(agencyId: string, inviteId: string): Pr
   if (store.agency_invites.length === before) return false;
   save();
   return true;
+}
+
+export async function createSupportTicket(input: {
+  agencyId: string;
+  recruiterId: string;
+  category: SupportTicketCategory;
+  subject: string;
+  message: string;
+}): Promise<SupportTicket> {
+  const ticket: SupportTicket = {
+    id: randomUUID(),
+    agency_id: input.agencyId,
+    recruiter_id: input.recruiterId,
+    category: input.category,
+    subject: input.subject.trim(),
+    message: input.message.trim(),
+    status: "open",
+    created_at: now(),
+    closed_at: null,
+    closure_message: null,
+  };
+  db().support_tickets.push(ticket);
+  save();
+  return clone(ticket);
+}
+
+export async function listSupportTicketsForRecruiter(recruiterId: string): Promise<SupportTicket[]> {
+  return db()
+    .support_tickets.filter((t) => t.recruiter_id === recruiterId)
+    .map(clone)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+export async function listAllSupportTickets(): Promise<SupportTicketAdminRow[]> {
+  const store = db();
+  return store.support_tickets
+    .map((t) => {
+      const agency = store.agencies.find((a) => a.id === t.agency_id);
+      const recruiter = store.recruiters.find((r) => r.id === t.recruiter_id);
+      return {
+        ...clone(t),
+        agency_name: agency?.name ?? "—",
+        recruiter_name: recruiter?.full_name ?? "—",
+        recruiter_email: recruiter?.email ?? "—",
+      };
+    })
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+export async function closeSupportTicket(
+  ticketId: string,
+  closureMessage: string | null,
+): Promise<SupportTicket | null> {
+  const ticket = db().support_tickets.find((t) => t.id === ticketId);
+  if (!ticket || ticket.status === "closed") return null;
+  ticket.status = "closed";
+  ticket.closed_at = now();
+  ticket.closure_message = closureMessage?.trim() || null;
+  save();
+  return clone(ticket);
+}
+
+export async function listDraftJobsForAdmin(): Promise<DraftJobAdminRow[]> {
+  const store = db();
+  return store.jobs
+    .filter((j) => j.status === "draft")
+    .map((j) => {
+      const agency = store.agencies.find((a) => a.id === j.agency_id);
+      return { ...clone(j), agency_name: agency?.name ?? "—" };
+    })
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
 /** Syncs prompt-pack postes; drops legacy + duplicates. */

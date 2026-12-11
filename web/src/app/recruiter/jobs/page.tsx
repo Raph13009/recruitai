@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { BriefcaseIcon, PlusIcon } from "lucide-react";
+import { BriefcaseIcon } from "lucide-react";
 import { PageBody, PageHeader, PageIntro, PageSkeleton } from "@/components/recruiter/page-header";
 import { JobStatusBadge } from "@/components/recruiter/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { canManageJobs } from "@/lib/auth/permissions";
-import { requireRecruiter } from "@/lib/auth/dal";
+import { isSupportAdmin, requireRecruiter } from "@/lib/auth/dal";
 import { getDashboard } from "@/lib/db";
 import { formatDateTime, formatJobSalary } from "@/lib/format";
 
@@ -30,7 +29,7 @@ export default function JobsPage() {
 async function Jobs() {
   const recruiter = await requireRecruiter();
   const { jobs } = await getDashboard(recruiter.agency.id);
-  const manageJobs = canManageJobs(recruiter.role);
+  const admin = isSupportAdmin(recruiter);
 
   return (
     <>
@@ -38,11 +37,9 @@ async function Jobs() {
         title="Postes"
         description="Chaque poste correspond à un système de prompts d’entretien (contexte, objectifs, garde-fous)."
         actions={
-          manageJobs ? (
-            <Button asChild>
-              <Link href="/recruiter/jobs/new">
-                <PlusIcon /> Nouveau poste
-              </Link>
+          admin ? (
+            <Button asChild variant="outline">
+              <Link href="/recruiter/jobs/admin">Validation bêta</Link>
             </Button>
           ) : undefined
         }
@@ -56,20 +53,9 @@ async function Jobs() {
             </EmptyMedia>
             <EmptyTitle>Aucun poste</EmptyTitle>
             <EmptyDescription>
-              {manageJobs
-                ? "Créez un poste depuis un brief client, ou attendez la synchro des packs d’entretien."
-                : "Les systèmes de prompts d’entretien apparaîtront ici au prochain chargement."}
+              Les systèmes de prompts d’entretien apparaîtront ici au prochain chargement.
             </EmptyDescription>
           </EmptyHeader>
-          {manageJobs && (
-            <EmptyContent>
-              <Button asChild>
-                <Link href="/recruiter/jobs/new">
-                  <PlusIcon /> Nouveau poste
-                </Link>
-              </Button>
-            </EmptyContent>
-          )}
         </Empty>
       ) : (
         <Card className="py-0">

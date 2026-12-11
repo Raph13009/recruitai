@@ -73,7 +73,7 @@ function Field({ label, children, style }: { label: string; children: ReactNode;
 
 export function JobMockup() {
   return (
-    <Shell active="jobs" title="Nouveau poste" crumb="Postes · Nouveau">
+    <Shell active="jobs" title="Fiche du poste" crumb="Postes · Fiche">
       <div className="grid gap-5 lg:grid-cols-[1fr_15rem]">
         <div data-stagger className="grid gap-3.5 sm:grid-cols-2">
           <Field label="Intitulé" style={at(0)}>Agent de quai</Field>

@@ -26,7 +26,8 @@ type MetricsFile = {
 const EMPTY: MetricsFile = { latencies: [], costs: [] };
 
 function metricsPath(): string {
-  return path.join(process.cwd(), ".data", "openai-realtime-metrics.json");
+  const base = process.env.VERCEL ? "/tmp/recruitai" : path.join(process.cwd(), ".data");
+  return path.join(base, "openai-realtime-metrics.json");
 }
 
 async function load(): Promise<MetricsFile> {

@@ -4,15 +4,15 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { text, type FormState } from "@/app/actions/form-state";
-import { requireOwner } from "@/lib/auth/dal";
-import { getJob, setJobStatus, upsertJob } from "@/lib/db";
+import { isSupportAdmin, requireOwner, requireSupportAdmin } from "@/lib/auth/dal";
+import { getJob, listDraftJobsForAdmin, setJobStatus, upsertJob } from "@/lib/db";
+import { sendDraftJobReviewEmail } from "@/lib/email/draft-job";
 import { formatEur } from "@/lib/format";
 import { generateJobFromBrief } from "@/lib/interview/generate-job-from-brief";
 import { isIsoDate, jobFactsSchema } from "@/lib/job";
 import { loadPackSectionSnapshots } from "@/lib/prompt-packs/assemble";
 import { PROMPT_SECTION_KEYS, sanitizePromptOverrides } from "@/lib/prompt-packs/sections";
 
-const MAX_BRIEF_TEXT = 40_000;
 const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
 const formSchema = z.object({
@@ -35,36 +35,29 @@ const formSchema = z.object({
 });
 
 /**
- * Creates a job from a human brief (texte and/or PDF).
- * Gemini fills the fiche + every Fideliance pack section as templates.
+ * Creates a beta draft job from PDF (Gemini → fiche + 8 briques).
+ * Stays draft until platform admin (CONTACT_TO) approves.
  */
-export async function createJobFromBrief(
+export async function createJobFromBriefPdf(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const recruiter = await requireOwner();
-  const briefText = String(formData.get("brief_text") ?? "").trim().slice(0, MAX_BRIEF_TEXT);
-  const values = { brief_text: briefText };
-
   const file = formData.get("brief_pdf");
-  let pdf: { bytes: Buffer; mimeType: string; fileName?: string } | undefined;
-  if (file instanceof File && file.size > 0) {
-    if (file.size > MAX_PDF_BYTES) {
-      return { error: "PDF trop volumineux (8 Mo max).", values };
-    }
-    const mime = file.type || "application/pdf";
-    if (!mime.includes("pdf") && !file.name.toLowerCase().endsWith(".pdf")) {
-      return { error: "Importez un fichier PDF.", values };
-    }
-    const bytes = Buffer.from(await file.arrayBuffer());
-    pdf = { bytes, mimeType: "application/pdf", fileName: file.name };
-  }
-
-  if (!briefText && !pdf) {
+  if (!(file instanceof File) || file.size <= 0) {
     return {
-      error: "Collez le brief ou importez un PDF.",
-      fieldErrors: { brief_text: "Brief ou PDF requis." },
-      values,
+      error: "Choisissez un fichier PDF.",
+      fieldErrors: { brief_pdf: "PDF requis." },
+    };
+  }
+  if (file.size > MAX_PDF_BYTES) {
+    return { error: "PDF trop volumineux (8 Mo max)." };
+  }
+  const mime = file.type || "application/pdf";
+  if (!mime.includes("pdf") && !file.name.toLowerCase().endsWith(".pdf")) {
+    return {
+      error: "Importez un fichier PDF.",
+      fieldErrors: { brief_pdf: "Format PDF uniquement." },
     };
   }
 
@@ -72,32 +65,73 @@ export async function createJobFromBrief(
   try {
     const { facts } = await generateJobFromBrief({
       agencyName: recruiter.agency.name,
-      text: briefText || undefined,
-      pdf,
+      pdf: {
+        bytes: Buffer.from(await file.arrayBuffer()),
+        mimeType: "application/pdf",
+        fileName: file.name,
+      },
     });
     const job = await upsertJob(recruiter.agency.id, {
       facts,
-      status: "open",
+      status: "draft",
       create: true,
     });
-    if (!job) return { error: "Enregistrement du poste impossible.", values };
+    if (!job) return { error: "Enregistrement du poste impossible." };
     jobId = job.id;
+    void sendDraftJobReviewEmail({
+      jobId: job.id,
+      jobTitle: job.title,
+      location: job.location,
+      agencyName: recruiter.agency.name,
+      recruiterName: recruiter.full_name,
+      recruiterEmail: recruiter.email,
+    });
   } catch (err) {
     const message =
       err instanceof Error && err.message
         ? err.message
-        : "La génération a échoué. Réessayez avec un brief plus clair.";
-    console.error("[createJobFromBrief]", err);
-    return { error: message, values };
+        : "La génération a échoué. Réessayez avec un autre PDF.";
+    console.error("[createJobFromBriefPdf]", err);
+    return { error: message };
   }
   redirect(`/recruiter/jobs/${jobId}`);
+}
+
+/**
+ * Platform admin approves a beta draft → open (same inbox account as support tickets).
+ */
+export async function approveDraftJob(formData: FormData): Promise<FormState> {
+  await requireSupportAdmin();
+  const jobId = text(formData, "jobId");
+  if (!jobId) return { error: "Poste introuvable." };
+  const drafts = await listDraftJobsForAdmin();
+  const draft = drafts.find((j) => j.id === jobId);
+  if (!draft) return { error: "Ce brouillon n’existe plus (déjà traité)." };
+  const updated = await setJobStatus(draft.agency_id, draft.id, "open");
+  if (!updated) return { error: "Impossible d’ouvrir ce poste." };
+  refresh();
+  return { ok: true, message: `Poste ouvert : ${updated.title}` };
+}
+
+/** Platform admin rejects a beta draft → closed. */
+export async function rejectDraftJob(formData: FormData): Promise<FormState> {
+  await requireSupportAdmin();
+  const jobId = text(formData, "jobId");
+  if (!jobId) return { error: "Poste introuvable." };
+  const drafts = await listDraftJobsForAdmin();
+  const draft = drafts.find((j) => j.id === jobId);
+  if (!draft) return { error: "Ce brouillon n’existe plus (déjà traité)." };
+  const updated = await setJobStatus(draft.agency_id, draft.id, "closed");
+  if (!updated) return { error: "Impossible de refuser ce poste." };
+  refresh();
+  return { ok: true, message: `Poste refusé : ${updated.title}` };
 }
 
 /** Updates an existing job sheet (fiche fields). */
 export async function saveJob(_previous: FormState, formData: FormData): Promise<FormState> {
   const recruiter = await requireOwner();
   const id = text(formData, "id") || undefined;
-  if (!id) return { error: "Poste introuvable — utilisez « Nouveau poste » pour créer depuis un brief." };
+  if (!id) return { error: "Poste introuvable." };
   const startMode = text(formData, "start_mode");
   const values = {
     job_title: text(formData, "job_title"),
@@ -144,12 +178,22 @@ export async function saveJob(_previous: FormState, formData: FormData): Promise
   redirect(`/recruiter/jobs/${job.id}`);
 }
 
-/** Opens or closes a job. A closed job no longer accepts new interview links. */
+/**
+ * Opens or closes a job. Draft → open is reserved for platform admin (bêta).
+ * Agency owners may close an open job, or reopen a closed one — not self-approve drafts.
+ */
 export async function changeJobStatus(formData: FormData): Promise<void> {
   const recruiter = await requireOwner();
   const status = z.enum(["draft", "open", "closed"]).safeParse(text(formData, "status"));
   if (!status.success) return;
-  await setJobStatus(recruiter.agency.id, text(formData, "id"), status.data);
+  const id = text(formData, "id");
+  const existing = await getJob(recruiter.agency.id, id);
+  if (!existing) return;
+  if (existing.status === "draft" && status.data === "open" && !isSupportAdmin(recruiter)) {
+    return;
+  }
+  if (existing.status === "draft" && status.data === "draft") return;
+  await setJobStatus(recruiter.agency.id, id, status.data);
   refresh();
 }
 

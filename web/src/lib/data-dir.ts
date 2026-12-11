@@ -9,6 +9,11 @@ import path from "node:path";
  * progress), and a dynamic one would make the build trace the whole project into the server bundle.
  */
 export function dataFile(name: string): string {
-  const dir = process.env.RECRUITAI_DATA_DIR || [".", "data"].join("");
+  // Vercel / serverless: /var/task is read-only — keep writes under /tmp.
+  const fallback = process.env.VERCEL ? "/tmp/recruitai-data" : [".", "data"].join("");
+  const dir = process.env.RECRUITAI_DATA_DIR || fallback;
+  if (path.isAbsolute(dir)) {
+    return path.join(/* turbopackIgnore: true */ dir, name);
+  }
   return path.resolve(/* turbopackIgnore: true */ process.cwd(), dir, name);
 }

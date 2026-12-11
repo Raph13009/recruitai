@@ -67,6 +67,30 @@ export interface AgencyInvite {
   accepted_at: Timestamp | null;
 }
 
+export type SupportTicketCategory = "bug" | "access" | "question" | "other";
+export type SupportTicketStatus = "open" | "closed";
+
+/** Recruiter-submitted support ticket. */
+export interface SupportTicket {
+  id: Uuid;
+  agency_id: Uuid;
+  recruiter_id: Uuid;
+  category: SupportTicketCategory;
+  subject: string;
+  message: string;
+  status: SupportTicketStatus;
+  created_at: Timestamp;
+  closed_at: Timestamp | null;
+  closure_message: string | null;
+}
+
+/** Admin list row with agency + author context. */
+export interface SupportTicketAdminRow extends SupportTicket {
+  agency_name: string;
+  recruiter_name: string;
+  recruiter_email: string;
+}
+
 export type JobStatus = "draft" | "open" | "closed";
 
 export interface Job {
@@ -78,6 +102,11 @@ export interface Job {
   facts: JobFacts; // jsonb
   created_at: Timestamp;
   updated_at: Timestamp;
+}
+
+/** Platform-admin review of beta draft jobs (brief import). */
+export interface DraftJobAdminRow extends Job {
+  agency_name: string;
 }
 
 export interface InterviewConfig {

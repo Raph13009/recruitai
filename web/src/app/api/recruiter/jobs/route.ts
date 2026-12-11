@@ -20,6 +20,8 @@ export async function POST(req: Request) {
   if ("error" in auth) return auth.error;
   const body = await readJson(req, bodySchema);
   if ("error" in body) return body.error;
+  // Creating new posts is disabled (bêta) — updates by id only.
+  if (!body.data.id) return fail("La création de poste est désactivée.", 403);
   // The agency name on the sheet always comes from the account, never from the request.
   const facts = { ...body.data.facts, agency: auth.recruiter.agency.name };
   const job = await upsertJob(auth.recruiter.agency.id, { ...body.data, facts });

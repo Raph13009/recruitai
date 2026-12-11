@@ -9,8 +9,10 @@ const ECHO_NAME = "RecruitAI Echo Avatar";
 
 type PalCache = { full_pal_id?: string; echo_pal_id?: string; updated_at?: string };
 
+/** Writable cache dir: /tmp on Vercel (read-only /var/task), else local .data. */
 function cachePath() {
-  return path.join(process.cwd(), ".data", "tavus-pals.json");
+  const base = process.env.VERCEL ? "/tmp/recruitai" : path.join(process.cwd(), ".data");
+  return path.join(base, "tavus-pals.json");
 }
 
 async function loadCache(): Promise<PalCache> {
@@ -22,8 +24,16 @@ async function loadCache(): Promise<PalCache> {
 }
 
 async function saveCache(cache: PalCache) {
-  await mkdir(path.dirname(cachePath()), { recursive: true });
-  await writeFile(cachePath(), JSON.stringify({ ...cache, updated_at: new Date().toISOString() }, null, 2));
+  try {
+    await mkdir(path.dirname(cachePath()), { recursive: true });
+    await writeFile(
+      cachePath(),
+      JSON.stringify({ ...cache, updated_at: new Date().toISOString() }, null, 2),
+    );
+  } catch (err) {
+    // Never fail the interview if the filesystem is read-only — PALs stay on Tavus / env.
+    console.warn("[tavus/pals] cache write skipped", err instanceof Error ? err.message : err);
+  }
 }
 
 /**

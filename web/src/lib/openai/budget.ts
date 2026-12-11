@@ -14,7 +14,8 @@ type BudgetState = {
 const DEFAULT: BudgetState = { spent_usd: 0, reserved_usd: 0, updated_at: new Date(0).toISOString(), entries: [] };
 
 function budgetPath(): string {
-  return path.join(process.cwd(), ".data", "openai-realtime-budget.json");
+  const base = process.env.VERCEL ? "/tmp/recruitai" : path.join(process.cwd(), ".data");
+  return path.join(base, "openai-realtime-budget.json");
 }
 
 async function load(): Promise<BudgetState> {

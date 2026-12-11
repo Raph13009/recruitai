@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { canManageJobs } from "@/lib/auth/permissions";
-import { requireRecruiter } from "@/lib/auth/dal";
+import { isSupportAdmin, requireRecruiter } from "@/lib/auth/dal";
 import { getAgency, getJob, jobBrief, listSessions } from "@/lib/db";
 import { formatJobSalary } from "@/lib/format";
 import { DEFAULT_PERSONA } from "@/lib/interview/prompt";
@@ -46,7 +46,9 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
   if (!job) notFound();
   const brief = jobBrief(job);
   const open = job.status === "open";
+  const draft = job.status === "draft";
   const manageJobs = canManageJobs(recruiter.role);
+  const platformAdmin = isSupportAdmin(recruiter);
 
   const packId = brief.prompt_pack_id ?? brief.scenario_id;
   const pack = getPromptPack(packId);
@@ -77,10 +79,11 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
             <JobStatusBadge status={job.status} />
             <span>{job.location}</span>
             {brief.disclaimer && <Badge variant="outline">fictif</Badge>}
+            {draft && <Badge variant="outline">bêta · en attente</Badge>}
           </span>
         }
         actions={
-          manageJobs ? (
+          manageJobs && !draft ? (
             <form action={changeJobStatus}>
               <input type="hidden" name="id" value={job.id} />
               <input type="hidden" name="status" value={open ? "closed" : "open"} />
@@ -89,9 +92,23 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
                 {open ? "Fermer le poste" : "Ouvrir le poste"}
               </Button>
             </form>
+          ) : manageJobs && draft && platformAdmin ? (
+            <Button asChild>
+              <a href="/recruiter/jobs/admin">Valider dans l’admin</a>
+            </Button>
           ) : undefined
         }
       />
+
+      {draft && (
+        <Alert>
+          <LockIcon />
+          <AlertDescription>
+            Poste créé en brouillon (bêta). Il reste fermé aux candidats jusqu’à validation par
+            l’équipe Siveva.
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(16rem,1fr)]">
         <div className="min-w-0 space-y-6">
@@ -107,7 +124,9 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
                 <Alert>
                   <LockIcon />
                   <AlertDescription>
-                    Ce poste n’accepte pas de nouveaux entretiens. Ouvrez-le pour inviter un candidat.
+                    {draft
+                      ? "En attente de validation admin — pas encore d’invitations possibles."
+                      : "Ce poste n’accepte pas de nouveaux entretiens. Ouvrez-le pour inviter un candidat."}
                   </AlertDescription>
                 </Alert>
               )}

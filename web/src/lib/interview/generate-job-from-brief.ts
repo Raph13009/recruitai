@@ -1,9 +1,8 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
-import { env, requireEnv } from "@/lib/env";
 import { formatEur } from "@/lib/format";
+import { generateGeminiJson } from "@/lib/gemini/generate";
 import { jobFactsSchema, type JobFacts } from "@/lib/job";
 import { loadPackSectionSnapshots } from "@/lib/prompt-packs/assemble";
 import { getPromptPack } from "@/lib/prompt-packs/registry";
@@ -63,26 +62,37 @@ export type GenerateJobFromBriefResult = {
   promptOverrides: PromptOverridesV1;
 };
 
+const FACTS_PROPERTIES = {
+  job_title: { type: "string" },
+  location: { type: "string" },
+  contract: { type: "string" },
+  salary_gross_hourly_eur: { type: "number", nullable: true },
+  salary_note: { type: "string" },
+  working_hours: { type: "array", items: { type: "string" } },
+  tasks: { type: "string" },
+  experience: { type: "string" },
+  start_date_rule: { type: "string" },
+  disclaimer: { type: "string" },
+  job_title_spoken: { type: "string" },
+  first_question: { type: "string" },
+} as const;
+
+const FACTS_REQUIRED = [
+  "job_title",
+  "location",
+  "contract",
+  "working_hours",
+  "tasks",
+  "experience",
+] as const;
+
 const RESPONSE_SCHEMA = {
   type: "object",
   properties: {
     facts: {
       type: "object",
-      properties: {
-        job_title: { type: "string" },
-        location: { type: "string" },
-        contract: { type: "string" },
-        salary_gross_hourly_eur: { type: "number", nullable: true },
-        salary_note: { type: "string" },
-        working_hours: { type: "array", items: { type: "string" } },
-        tasks: { type: "string" },
-        experience: { type: "string" },
-        start_date_rule: { type: "string" },
-        disclaimer: { type: "string" },
-        job_title_spoken: { type: "string" },
-        first_question: { type: "string" },
-      },
-      required: ["job_title", "location", "contract", "working_hours", "tasks", "experience"],
+      properties: FACTS_PROPERTIES,
+      required: [...FACTS_REQUIRED],
     },
     opening_template: { type: "string" },
     sections: {
@@ -110,6 +120,91 @@ function loadTemplates() {
   return { pack, templatesBlock: parts.join("\n\n---\n\n") };
 }
 
+function ensurePersona(opening: string): string {
+  let out = opening.trim();
+  if (out.includes("{persona}")) return out;
+  out = out.replace(/^(bonjour[, ]*)/i, "Bonjour, je suis {persona}, ");
+  if (!out.includes("{persona}")) out = `Bonjour, je suis {persona}. ${out}`;
+  return out;
+}
+
+function buildFactsAndOverrides(
+  agency: string,
+  factsIn: z.infer<typeof generatedFactsSchema>,
+  openingRaw: string,
+  sectionBodies: Record<PromptSectionKey, string>,
+): GenerateJobFromBriefResult {
+  const salary =
+    factsIn.salary_gross_hourly_eur && factsIn.salary_gross_hourly_eur > 0
+      ? factsIn.salary_gross_hourly_eur
+      : 1;
+  const salaryNote =
+    factsIn.salary_note?.trim() ||
+    (salary > 1
+      ? `${formatEur(salary)} brut de l'heure, hors éventuelles indemnités légales applicables`
+      : "Non renseigné dans le brief — ne pas inventer.");
+
+  const opening = ensurePersona(openingRaw);
+  const sections: NonNullable<PromptOverridesV1["sections"]> = {};
+  for (const key of PROMPT_SECTION_KEYS) {
+    const body = sectionBodies[key]?.trim();
+    if (body) sections[key] = body;
+  }
+
+  const overrides = sanitizePromptOverrides({
+    v: 1,
+    opening_template: opening,
+    sections,
+  });
+  if (!overrides?.sections || Object.keys(overrides.sections).length < 8) {
+    throw new Error("Toutes les sections du système de prompts n’ont pas été fournies.");
+  }
+
+  const briefId = `brief_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  const facts = jobFactsSchema.parse({
+    agency,
+    job_title: factsIn.job_title,
+    location: factsIn.location,
+    contract: factsIn.contract,
+    salary_gross_hourly_eur: salary,
+    salary_note: salaryNote,
+    working_hours: factsIn.working_hours,
+    tasks: factsIn.tasks,
+    experience: factsIn.experience,
+    start_date_rule: factsIn.start_date_rule?.trim() || "next_monday",
+    disclaimer:
+      factsIn.disclaimer?.trim() ||
+      `Poste généré depuis un brief client. Ne pas inventer ce qui est marqué inconnu.`,
+    job_title_spoken: factsIn.job_title_spoken?.trim() || undefined,
+    first_question: factsIn.first_question?.trim() || undefined,
+    interview_mode: "interim",
+    prompt_pack_id: BRIEF_TEMPLATE_PACK_ID,
+    scenario_id: briefId,
+    job_origin: "brief_import",
+    prompt_overrides: overrides,
+  });
+
+  return { facts, promptOverrides: overrides };
+}
+
+async function geminiJson(args: {
+  instruction: string;
+  pdf?: { bytes: Buffer; mimeType: string };
+  schema: unknown;
+}): Promise<unknown> {
+  const raw = await generateGeminiJson({
+    instruction: args.instruction,
+    schema: args.schema,
+    temperature: 0.2,
+    pdf: args.pdf,
+  });
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    throw new Error("Réponse Gemini illisible (JSON invalide).");
+  }
+}
+
 /**
  * Turn a human job brief (text and/or PDF) into JobFacts + full prompt_overrides
  * for every pack section, guided by the Fideliance templates.
@@ -117,7 +212,6 @@ function loadTemplates() {
 export async function generateJobFromBrief(
   input: GenerateJobFromBriefInput,
 ): Promise<GenerateJobFromBriefResult> {
-  const apiKey = requireEnv(env.geminiApiKey(), "GEMINI_API_KEY");
   const text = (input.text ?? "").trim().slice(0, MAX_TEXT);
   const pdf = input.pdf;
 
@@ -155,42 +249,11 @@ ${templatesBlock}
 BRIEF CLIENT :
 ${text || "(voir PDF joint)"}`;
 
-  const modelId = env.geminiReportModel() || "gemini-3.1-flash-lite";
-  const ai = new GoogleGenAI({ apiKey });
-
-  type Part =
-    | { text: string }
-    | { inlineData: { mimeType: string; data: string } };
-
-  const parts: Part[] = [{ text: instruction }];
-  if (pdf) {
-    parts.push({
-      inlineData: {
-        mimeType: pdf.mimeType || "application/pdf",
-        data: pdf.bytes.toString("base64"),
-      },
-    });
-  }
-
-  const response = await ai.models.generateContent({
-    model: modelId,
-    contents: [{ role: "user", parts }],
-    config: {
-      temperature: 0.2,
-      responseMimeType: "application/json",
-      responseJsonSchema: RESPONSE_SCHEMA,
-    },
+  const json = await geminiJson({
+    instruction,
+    pdf: pdf ? { bytes: pdf.bytes, mimeType: pdf.mimeType } : undefined,
+    schema: RESPONSE_SCHEMA,
   });
-
-  const raw = response.text?.trim();
-  if (!raw) throw new Error("Gemini n’a renvoyé aucun contenu.");
-
-  let json: unknown;
-  try {
-    json = JSON.parse(raw) as unknown;
-  } catch {
-    throw new Error("Réponse Gemini illisible (JSON invalide).");
-  }
 
   const parsed = generatedSchema.safeParse(json);
   if (!parsed.success) {
@@ -198,65 +261,9 @@ ${text || "(voir PDF joint)"}`;
   }
 
   const g = parsed.data;
-  const salary =
-    g.facts.salary_gross_hourly_eur && g.facts.salary_gross_hourly_eur > 0
-      ? g.facts.salary_gross_hourly_eur
-      : 1;
-  const salaryNote =
-    g.facts.salary_note?.trim() ||
-    (salary > 1
-      ? `${formatEur(salary)} brut de l'heure, hors éventuelles indemnités légales applicables`
-      : "Non renseigné dans le brief — ne pas inventer.");
-
-  let opening = g.opening_template.trim();
-  if (!opening.includes("{persona}")) {
-    opening = opening.replace(
-      /^(bonjour[, ]*)/i,
-      "Bonjour, je suis {persona}, ",
-    );
-    if (!opening.includes("{persona}")) {
-      opening = `Bonjour, je suis {persona}. ${opening}`;
-    }
-  }
-
-  const briefId = `brief_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
-  const sections: NonNullable<PromptOverridesV1["sections"]> = {};
+  const sectionBodies = {} as Record<PromptSectionKey, string>;
   for (const key of PROMPT_SECTION_KEYS) {
-    const body = g.sections[key as PromptSectionKey]?.trim();
-    if (body) sections[key] = body;
+    sectionBodies[key] = g.sections[key];
   }
-
-  const overrides = sanitizePromptOverrides({
-    v: 1,
-    opening_template: opening,
-    sections,
-  });
-  if (!overrides?.sections || Object.keys(overrides.sections).length < 8) {
-    throw new Error("Toutes les sections du système de prompts n’ont pas été générées.");
-  }
-
-  const facts = jobFactsSchema.parse({
-    agency,
-    job_title: g.facts.job_title,
-    location: g.facts.location,
-    contract: g.facts.contract,
-    salary_gross_hourly_eur: salary,
-    salary_note: salaryNote,
-    working_hours: g.facts.working_hours,
-    tasks: g.facts.tasks,
-    experience: g.facts.experience,
-    start_date_rule: g.facts.start_date_rule?.trim() || "next_monday",
-    disclaimer:
-      g.facts.disclaimer?.trim() ||
-      `Poste généré depuis un brief client. Ne pas inventer ce qui est marqué inconnu.`,
-    job_title_spoken: g.facts.job_title_spoken?.trim() || undefined,
-    first_question: g.facts.first_question?.trim() || undefined,
-    interview_mode: "interim",
-    prompt_pack_id: BRIEF_TEMPLATE_PACK_ID,
-    scenario_id: briefId,
-    job_origin: "brief_import",
-    prompt_overrides: overrides,
-  });
-
-  return { facts, promptOverrides: overrides };
+  return buildFactsAndOverrides(agency, g.facts, g.opening_template, sectionBodies);
 }

@@ -41,6 +41,12 @@ export const getAgencyInviteByToken: StoreApi["getAgencyInviteByToken"] = (...a)
 export const createAgencyInvite: StoreApi["createAgencyInvite"] = (...a) => store().createAgencyInvite(...a);
 export const acceptAgencyInvite: StoreApi["acceptAgencyInvite"] = (...a) => store().acceptAgencyInvite(...a);
 export const revokeAgencyInvite: StoreApi["revokeAgencyInvite"] = (...a) => store().revokeAgencyInvite(...a);
+export const createSupportTicket: StoreApi["createSupportTicket"] = (...a) => store().createSupportTicket(...a);
+export const listSupportTicketsForRecruiter: StoreApi["listSupportTicketsForRecruiter"] = (...a) =>
+  store().listSupportTicketsForRecruiter(...a);
+export const listAllSupportTickets: StoreApi["listAllSupportTickets"] = (...a) => store().listAllSupportTickets(...a);
+export const closeSupportTicket: StoreApi["closeSupportTicket"] = (...a) => store().closeSupportTicket(...a);
+export const listDraftJobsForAdmin: StoreApi["listDraftJobsForAdmin"] = (...a) => store().listDraftJobsForAdmin(...a);
 export const updateAgencyRecruiterRole: StoreApi["updateAgencyRecruiterRole"] = (...a) => store().updateAgencyRecruiterRole(...a);
 export const updateAgency: StoreApi["updateAgency"] = (...a) => store().updateAgency(...a);
 export const updateInterviewer: StoreApi["updateInterviewer"] = (...a) => store().updateInterviewer(...a);

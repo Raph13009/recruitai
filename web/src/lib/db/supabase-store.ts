@@ -13,9 +13,10 @@ import {
   type SessionContext,
 } from "@/lib/db/helpers";
 import type {
-  Agency, AgencyBranding, AgencyInvite, EndReason, InterviewConfig, InterviewEngineKind, InterviewMode,
-  InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter, RecruiterRole, Report, TranscriptRole,
-  TranscriptTurn, UpdateRecruiterRoleResult,
+  Agency, AgencyBranding, AgencyInvite, DraftJobAdminRow, EndReason, InterviewConfig, InterviewEngineKind,
+  InterviewMode, InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter, RecruiterRole, Report,
+  SupportTicket, SupportTicketAdminRow, SupportTicketCategory, TranscriptRole, TranscriptTurn,
+  UpdateRecruiterRoleResult,
 } from "@/lib/db/types";
 import { env } from "@/lib/env";
 import { applyFact, emptyMemory, type CandidateMemory, type FactInput } from "@/lib/interview/memory";
@@ -320,6 +321,99 @@ export async function revokeAgencyInvite(agencyId: string, inviteId: string): Pr
       .select("id"),
   ) as { id: string }[];
   return rows.length > 0;
+}
+
+export async function createSupportTicket(input: {
+  agencyId: string;
+  recruiterId: string;
+  category: SupportTicketCategory;
+  subject: string;
+  message: string;
+}): Promise<SupportTicket> {
+  return check(
+    await sb()
+      .from("support_tickets")
+      .insert({
+        agency_id: input.agencyId,
+        recruiter_id: input.recruiterId,
+        category: input.category,
+        subject: input.subject.trim(),
+        message: input.message.trim(),
+        status: "open",
+        created_at: now(),
+        closed_at: null,
+        closure_message: null,
+      })
+      .select("*")
+      .single(),
+  ) as SupportTicket;
+}
+
+export async function listSupportTicketsForRecruiter(recruiterId: string): Promise<SupportTicket[]> {
+  return check(
+    await sb()
+      .from("support_tickets")
+      .select("*")
+      .eq("recruiter_id", recruiterId)
+      .order("created_at", { ascending: false }),
+  ) as SupportTicket[];
+}
+
+export async function listAllSupportTickets(): Promise<SupportTicketAdminRow[]> {
+  const rows = check(
+    await sb()
+      .from("support_tickets")
+      .select("*, agencies(name), recruiters(full_name, email)")
+      .order("created_at", { ascending: false }),
+  ) as Array<
+    SupportTicket & {
+      agencies: { name: string } | null;
+      recruiters: { full_name: string; email: string } | null;
+    }
+  >;
+  return rows.map((row) => {
+    const { agencies, recruiters, ...ticket } = row;
+    return {
+      ...ticket,
+      agency_name: agencies?.name ?? "—",
+      recruiter_name: recruiters?.full_name ?? "—",
+      recruiter_email: recruiters?.email ?? "—",
+    };
+  });
+}
+
+export async function listDraftJobsForAdmin(): Promise<DraftJobAdminRow[]> {
+  const rows = check(
+    await sb()
+      .from("jobs")
+      .select("*, agencies(name)")
+      .eq("status", "draft")
+      .order("created_at", { ascending: false }),
+  ) as Array<Job & { agencies: { name: string } | null }>;
+  return rows.map((row) => {
+    const { agencies, ...job } = row;
+    return { ...job, agency_name: agencies?.name ?? "—" };
+  });
+}
+
+export async function closeSupportTicket(
+  ticketId: string,
+  closureMessage: string | null,
+): Promise<SupportTicket | null> {
+  const row = check(
+    await sb()
+      .from("support_tickets")
+      .update({
+        status: "closed",
+        closed_at: now(),
+        closure_message: closureMessage?.trim() || null,
+      })
+      .eq("id", ticketId)
+      .eq("status", "open")
+      .select("*")
+      .maybeSingle(),
+  ) as SupportTicket | null;
+  return row;
 }
 
 export async function updateAgencyRecruiterRole(input: {

@@ -1,14 +1,11 @@
 import "server-only";
-import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { mergeExtractedFacts, memoryNeedsTranscriptEnrichment } from "@/lib/interview/facts-merge";
 import type { CandidateMemory, FactInput } from "@/lib/interview/memory";
 import { env } from "@/lib/env";
+import { generateGeminiJson } from "@/lib/gemini/generate";
 
 export { mergeExtractedFacts, memoryNeedsTranscriptEnrichment };
-
-/** Small, cheap model for post-call factual extraction (not Live). */
-const DEFAULT_REPORT_MODEL = "gemini-3.1-flash-lite";
 
 const extractedItemSchema = z.object({
   raw: z.string().trim().min(1).max(500),
@@ -162,8 +159,6 @@ export async function extractFactsFromTranscript(
   const transcript = formatTranscript(turns);
   if (!transcript.trim()) return [];
 
-  const modelId = env.geminiReportModel() ?? DEFAULT_REPORT_MODEL;
-
   const hoursHint = workingHours.length
     ? `Créneaux de la fiche (pour shift_preference.normalized uniquement si le candidat en choisit un) : ${workingHours.join(" | ")}. Sinon « les deux » ou « aucun ».`
     : "";
@@ -188,18 +183,11 @@ Transcription :
 ${transcript}`;
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: modelId,
-      contents: prompt,
-      config: {
-        temperature: 0,
-        responseMimeType: "application/json",
-        responseJsonSchema: RESPONSE_SCHEMA,
-      },
+    const text = await generateGeminiJson({
+      instruction: prompt,
+      schema: RESPONSE_SCHEMA,
+      temperature: 0,
     });
-    const text = response.text?.trim();
-    if (!text) return [];
     const json = JSON.parse(text) as unknown;
     const parsed = extractedSchema.safeParse(json);
     if (!parsed.success) return [];

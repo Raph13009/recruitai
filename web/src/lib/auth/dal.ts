@@ -5,6 +5,7 @@ import { canManageAgency, withRole } from "@/lib/auth/permissions";
 import { readSessionRecruiterId } from "@/lib/auth/session";
 import { getAgency, getRecruiter } from "@/lib/db";
 import type { CurrentRecruiter } from "@/lib/db/types";
+import { env } from "@/lib/env";
 
 // Data Access Layer for accounts: every page, Server Action and Route Handler of the recruiter
 // space goes through here, so the session is checked next to the data and never trusted from the UI.
@@ -36,5 +37,17 @@ export async function requireRecruiter(): Promise<CurrentRecruiter> {
 export async function requireOwner(): Promise<CurrentRecruiter> {
   const recruiter = await requireRecruiter();
   if (!canManageAgency(recruiter.role)) redirect("/recruiter");
+  return recruiter;
+}
+
+/** True when the signed-in recruiter is the platform support inbox (CONTACT_TO). */
+export function isSupportAdmin(recruiter: CurrentRecruiter): boolean {
+  return recruiter.email.trim().toLowerCase() === env.contactTo().trim().toLowerCase();
+}
+
+/** Platform support admin only (cross-agency ticket inbox). */
+export async function requireSupportAdmin(): Promise<CurrentRecruiter> {
+  const recruiter = await requireRecruiter();
+  if (!isSupportAdmin(recruiter)) redirect("/recruiter/support");
   return recruiter;
 }
