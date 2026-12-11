@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import {
-  ArrowRightIcon, BriefcaseIcon, CheckCircle2Icon, CircleIcon, ClockIcon, HourglassIcon, PercentIcon, PlusIcon,
+  ArrowRightIcon, BriefcaseIcon, CheckCircle2Icon, CircleIcon, ClockIcon, HourglassIcon, PercentIcon,
   RadioIcon, ScanFaceIcon,
 } from "lucide-react";
 import { PageBody, PageHeader, PageIntro, PageSkeleton } from "@/components/recruiter/page-header";
@@ -9,7 +9,7 @@ import { SessionsTable } from "@/components/recruiter/sessions-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { canManageJobs } from "@/lib/auth/permissions";
 import { requireRecruiter } from "@/lib/auth/dal";
 import { getAgency, getDashboard } from "@/lib/db";
@@ -59,15 +59,6 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/recruiter">, "search
       <PageIntro
         title={`Bonjour ${firstName}`}
         description={`${recruiter.agency.name} · ${counts.total} entretien${counts.total > 1 ? "s" : ""} au total`}
-        actions={
-          manageJobs ? (
-            <Button asChild>
-              <Link href="/recruiter/jobs/new">
-                <PlusIcon /> Nouveau poste
-              </Link>
-            </Button>
-          ) : undefined
-        }
       />
 
       {showWelcome && manageJobs && (
@@ -141,15 +132,10 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/recruiter">, "search
                       <BriefcaseIcon />
                     </EmptyMedia>
                     <EmptyTitle>Pas encore de poste</EmptyTitle>
-                    <EmptyDescription>La fiche du poste est la seule source de l’intervieweur.</EmptyDescription>
+                    <EmptyDescription>
+                      Les postes issus des systèmes de prompts apparaîtront ici au prochain chargement.
+                    </EmptyDescription>
                   </EmptyHeader>
-                  {manageJobs && (
-                    <EmptyContent>
-                      <Button asChild size="sm">
-                        <Link href="/recruiter/jobs/new">Créer un poste</Link>
-                      </Button>
-                    </EmptyContent>
-                  )}
                 </Empty>
               )}
             </CardContent>
@@ -201,7 +187,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/recruiter">, "search
 
 function GettingStarted({ hasJob, hasSession }: { hasJob: boolean; hasSession: boolean }) {
   const steps = [
-    { done: hasJob, title: "Décrivez un poste", text: "Lieu, horaires, salaire : l’IA ne répond qu’avec cette fiche.", href: "/recruiter/jobs/new", cta: "Créer un poste" },
+    { done: hasJob, title: "Ouvrez un poste", text: "Chaque poste a déjà sa fiche et son système de prompts d’entretien.", href: "/recruiter/jobs", cta: "Voir les postes" },
     { done: false, title: "Réglez l’intervieweur", text: "Son prénom, sa voix et son visage en visio.", href: "/recruiter/settings", cta: "Ouvrir les réglages" },
     { done: hasSession, title: "Invitez un candidat", text: "Saisissez son e-mail : un lien unique, une seule tentative.", href: "/recruiter/jobs", cta: "Choisir un poste" },
   ];

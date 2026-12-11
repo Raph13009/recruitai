@@ -30,10 +30,11 @@ const formSchema = z.object({
   fictional: z.boolean(),
 });
 
-/** Creates or updates a job. The interviewer only ever answers from this sheet. */
+/** Updates an existing job sheet. Creating a new job is not allowed (posts come from prompt packs). */
 export async function saveJob(_previous: FormState, formData: FormData): Promise<FormState> {
   const recruiter = await requireOwner();
   const id = text(formData, "id") || undefined;
+  if (!id) return { error: "La création de poste est désactivée." };
   const startMode = text(formData, "start_mode");
   const values = {
     job_title: text(formData, "job_title"),
