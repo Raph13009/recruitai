@@ -10,6 +10,7 @@ bot/.venv/
 bot/.ruff_cache/
 bot/.python-version
 recordings/
+!web/src/app/**/recordings/
 interviews/
 tmp/
 *.wav
