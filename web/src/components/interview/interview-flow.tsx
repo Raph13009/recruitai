@@ -126,6 +126,7 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
         onAgentSpeaking: setAgentSpeaking,
         onCandidateSpeaking: setCandidateSpeaking,
         onVideo: setVideoActive,
+        onVoiceStream: () => undefined,
         onNotice: setNotice,
         onEnded: () => void end("completed"),
         onError: fail,

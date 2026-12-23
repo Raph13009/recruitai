@@ -60,6 +60,8 @@ export class TavusFullEngine implements InterviewEngine {
   /** Candidate asked to leave — hang up after the next agent farewell (or timeout). */
   private leaveRequested = false;
   private hangupTimer: ReturnType<typeof setTimeout> | null = null;
+  private micStream: MediaStream | null = null;
+  private voiceTrackId: string | null = null;
 
   constructor(
     private readonly sessionToken: string,
@@ -71,12 +73,18 @@ export class TavusFullEngine implements InterviewEngine {
     return this.videoActive;
   }
 
-  async connect(info: TavusFullInfo, opts: { micEnabled?: boolean } = {}): Promise<void> {
+  /** Takes over `micStream` and stops it at the end of the call. */
+  async connect(
+    info: TavusFullInfo,
+    opts: { micEnabled?: boolean; micStream?: MediaStream | null } = {},
+  ): Promise<void> {
     this.conversationId = info.conversation_id;
+    this.micStream = opts.micStream ?? null;
     const Daily = (await import("@daily-co/daily-js")).default;
     const call = Daily.createCallObject({
       subscribeToTracksAutomatically: true,
-      audioSource: opts.micEnabled !== false,
+      // A second getUserMedia call mutes the first one on iPhone, so the open track goes to Daily.
+      audioSource: opts.micEnabled !== false && (this.micStream?.getAudioTracks()[0] ?? true),
       videoSource: false,
     }) as unknown as DailyCall;
     this.call = call;
@@ -226,6 +234,8 @@ export class TavusFullEngine implements InterviewEngine {
       /* ignore */
     }
     this.call = null;
+    this.micStream?.getTracks().forEach((t) => t.stop());
+    this.micStream = null;
     if (this.videoEl) {
       this.videoEl.srcObject = null;
     }
@@ -244,6 +254,10 @@ export class TavusFullEngine implements InterviewEngine {
     if (aTrack) stream.addTrack(aTrack);
     this.videoEl.srcObject = stream;
     void this.videoEl.play().catch(() => undefined);
+    if (aTrack && aTrack.id !== this.voiceTrackId) {
+      this.voiceTrackId = aTrack.id;
+      this.handlers.onVoiceStream(new MediaStream([aTrack]));
+    }
     if (!this.videoActive) {
       this.videoActive = true;
       this.handlers.onVideo(true);

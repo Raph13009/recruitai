@@ -97,6 +97,7 @@ export function LabFlow({ payload }: { payload: LabRunPayload }) {
         onAgentSpeaking: setAgentSpeaking,
         onCandidateSpeaking: setCandidateSpeaking,
         onVideo: setVideoActive,
+        onVoiceStream: () => undefined,
         onNotice: setNotice,
         onEnded: () => void end("completed"),
         onError: fail,

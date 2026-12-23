@@ -20,6 +20,8 @@ export interface EngineHandlers {
   onCandidateSpeaking: (speaking: boolean) => void;
   /** The video avatar appeared or went away (the call continues in audio). */
   onVideo: (active: boolean) => void;
+  /** Sound of the interviewer's voice. Called again when the source changes. */
+  onVoiceStream: (stream: MediaStream) => void;
   /** Something the candidate should know, without stopping the call. */
   onNotice: (message: string) => void;
   /** The interviewer closed the interview and finished speaking. */

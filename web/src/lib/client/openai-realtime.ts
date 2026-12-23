@@ -108,6 +108,7 @@ export class OpenAiRealtimeEngine implements InterviewEngine {
     this.sink = this.speaker;
     void avatar.stop();
     this.handlers.onVideo(false);
+    if (!this.closing) this.handlers.onVoiceStream(this.speaker.voiceStream());
     if (notice && !this.closing) this.handlers.onNotice(notice);
   }
 

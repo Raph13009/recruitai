@@ -102,7 +102,9 @@ export class PipecatEngine implements InterviewEngine {
         el.setAttribute("playsinline", "true");
         document.body.appendChild(el);
       }
-      el.srcObject = new MediaStream([track]);
+      const stream = new MediaStream([track]);
+      el.srcObject = stream;
+      this.handlers.onVoiceStream(stream);
       void el.play().catch(() => {
         /* unlock() will retry from a click */
       });

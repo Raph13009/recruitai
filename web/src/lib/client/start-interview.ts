@@ -75,6 +75,12 @@ async function attachLiveAvatar(
   }
 }
 
+/** Shares the interviewer's voice, from the avatar when it speaks and from the speakers otherwise. */
+function shareVoice(engine: InterviewEngine, speaker: PcmPlayer, opts: StartOptions) {
+  const avatarSound = engine.video ? opts.video?.srcObject : null;
+  opts.handlers.onVoiceStream(avatarSound instanceof MediaStream ? avatarSound : speaker.voiceStream());
+}
+
 async function attachTavusEcho(
   engine: OpenAiRealtimeEngine,
   info: LiveResponse,
@@ -120,8 +126,7 @@ export async function startInterview(opts: StartOptions): Promise<StartedIntervi
     speaker.close();
     const engine = new TavusFullEngine(opts.token, opts.handlers, opts.video);
     try {
-      await engine.connect(info.tavus, { micEnabled: opts.micEnabled });
-      opts.micStream?.getTracks().forEach((t) => t.stop());
+      await engine.connect(info.tavus, { micEnabled: opts.micEnabled, micStream: opts.micStream });
     } catch (err) {
       engine.close();
       opts.micStream?.getTracks().forEach((t) => t.stop());
@@ -168,6 +173,7 @@ export async function startInterview(opts: StartOptions): Promise<StartedIntervi
     const engine = new OpenAiRealtimeEngine(opts.token, opts.handlers, speaker);
     if (info.tavusEcho) await attachTavusEcho(engine, info, opts.video, opts.handlers);
     else await attachLiveAvatar(engine, info, opts.video, opts.handlers);
+    shareVoice(engine, speaker, opts);
     try {
       await engine.connect(info.openai, {
         micDeviceId: opts.micDeviceId,
@@ -187,6 +193,7 @@ export async function startInterview(opts: StartOptions): Promise<StartedIntervi
 
   const engine = new GeminiEngine(opts.token, opts.handlers, speaker);
   await attachLiveAvatar(engine, info, opts.video, opts.handlers);
+  shareVoice(engine, speaker, opts);
 
   try {
     await engine.connect(info.gemini!, {

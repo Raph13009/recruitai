@@ -154,6 +154,7 @@ export class PcmPlayer implements AudioSink {
   private nextTime = 0;
   private sources = new Set<AudioBufferSourceNode>();
   private ready: Promise<void>;
+  private voice: MediaStreamAudioDestinationNode | null = null;
 
   constructor() {
     // Constructor stays sync so it can run inside the join click. Resume finishes in the background.
@@ -205,6 +206,15 @@ export class PcmPlayer implements AudioSink {
 
   get isPlaying(): boolean {
     return this.sources.size > 0;
+  }
+
+  /** What the speakers play, as a stream. */
+  voiceStream(): MediaStream {
+    if (!this.voice) {
+      this.voice = this.ctx.createMediaStreamDestination();
+      this.analyser.connect(this.voice);
+    }
+    return this.voice.stream;
   }
 
   level(): number {
