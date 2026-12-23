@@ -1,9 +1,13 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { fail } from "@/lib/api";
 import { getTranscript } from "@/lib/db";
 import { getConversation, markTranscriptReceived, replaceAttemptTurns } from "@/lib/db/replay";
 import { env } from "@/lib/env";
+import { analyzeWhenReady } from "@/lib/interview/analysis-service";
 import { mergeConversationTurns, toTimedTurns, verifyTavusSignature } from "@/lib/tavus/transcript";
+
+export const maxDuration = 300;
 
 const eventSchema = z.object({
   event_type: z.string(),
@@ -42,6 +46,9 @@ export async function POST(req: Request) {
       await replaceAttemptTurns(sessionId, agencyId, attempt, merged);
     }
     await markTranscriptReceived(link.conversation_id);
+    after(() =>
+      analyzeWhenReady(agencyId, sessionId, attempt)
+        .catch((err) => console.error("[analysis] failed after the transcript", { sessionId, attempt, err })));
     return ignored();
   } catch (err) {
     console.error("[tavus] transcript not saved", { conversation: event.data.conversation_id, err });

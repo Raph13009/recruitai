@@ -1,7 +1,11 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { fail, readJson } from "@/lib/api";
 import { completeSession, getSessionByToken } from "@/lib/db";
+import { analyzeWhenReady } from "@/lib/interview/analysis-service";
 import { candidateReport } from "@/lib/interview/export";
+
+export const maxDuration = 300;
 
 const bodySchema = z.object({
   /** "completed" = the interviewer closed the interview. "left" = the candidate hung up first. */
@@ -20,6 +24,12 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
 
   const report = await completeSession(token, body.data.reason ?? "left", body.data.mode);
   if (!report) return fail("Poste introuvable.", 404);
+  // A repeated call must not pay for the same analysis again.
+  if (!report.analysis) {
+    after(() =>
+      analyzeWhenReady(session.agency_id, session.id, report.attempt_number)
+        .catch((err) => console.error("[analysis] failed after the interview", { sessionId: session.id, err })));
+  }
   // The report comes back with the answer, as in Raphaël's version (candidate's copy).
   return Response.json({ ok: true, status: "completed", reportId: report.id, report: candidateReport(report.content) });
 }

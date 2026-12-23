@@ -34,6 +34,8 @@ export const jobFactsSchema = z.object({
   interview_mode: z.enum(["interim", "short_leadership"]).optional(),
   /** Optional guide questions for short leadership demos (spoken topics, not a rigid script). */
   guide_questions: z.array(z.string().min(1)).optional(),
+  /** Subjects that the analysis looks for in the transcript. */
+  key_points: z.array(z.string().trim().min(1).max(80)).min(1).max(12).optional(),
 });
 
 /** Raw job facts as stored (same shape as data/demo_job.json). */

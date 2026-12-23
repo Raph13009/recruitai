@@ -16,6 +16,8 @@ export type PromptPackMeta = {
   agencyLabel: string;
   /** Opening spoken once; `{persona}` replaced at session start */
   openingTemplate: string;
+  /** Subjects that the analysis looks for. They match the interview objectives of the pack. */
+  keyPoints: string[];
 };
 
 export const PROMPT_PACKS: PromptPackMeta[] = [
@@ -29,6 +31,10 @@ export const PROMPT_PACKS: PromptPackMeta[] = [
       "Bonjour, je suis {persona}, une intelligence artificielle qui conduit un premier " +
       "entretien de présélection pour Fideliance, pour le poste de collaborateur comptable " +
       "à Baulne. Comment puis-je vous appeler ?",
+    keyPoints: [
+      "Motivation pour le poste", "Formation en comptabilité", "Expérience en structure comparable",
+      "Relation client", "Rigueur et organisation", "Pack Office", "CEGID", "Disponibilité",
+    ],
   },
 ];
 

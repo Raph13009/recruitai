@@ -3,6 +3,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { startedInterview, useTemporaryReplay } from "@/lib/recording/test-kit";
 
 vi.mock("server-only", () => ({}));
+const analysis = vi.hoisted(() => ({ analyzeWhenReady: vi.fn(async () => {}) }));
+vi.mock("@/lib/interview/analysis-service", () => analysis);
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: (run: () => unknown) => void run(),
+}));
 
 const cleanup = useTemporaryReplay();
 vi.stubEnv("TAVUS_CALLBACK_SECRET", "secret");
@@ -19,6 +25,7 @@ beforeAll(async () => {
   replay = await import("@/lib/db/replay");
 });
 beforeEach(async () => {
+  analysis.analyzeWhenReady.mockClear();
   interview = await startedInterview();
   conversation = `c-${randomUUID()}`;
   await replay.linkConversation({
@@ -50,6 +57,7 @@ describe("Tavus webhook", () => {
     expect(turns).toHaveLength(1);
     expect(turns[0]).toMatchObject({ text: "exact", started_at: "2025-12-23T10:00:00.000Z", duration_seconds: 2 });
     expect((await replay.getConversation(conversation))?.transcript_received_at).toBeTruthy();
+    expect(analysis.analyzeWhenReady).toHaveBeenCalledWith(interview.agencyId, interview.sessionId, 1);
   });
 
   it("rejects a wrong signature", async () => {
@@ -67,6 +75,7 @@ describe("Tavus webhook", () => {
     await send(event(TURNS));
     expect((await send(event([{ role: "user", content: "encore" }]))).status).toBe(200);
     expect(await texts()).toEqual(["exact"]);
+    expect(analysis.analyzeWhenReady).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the browser's turns when the transcript is empty", async () => {
