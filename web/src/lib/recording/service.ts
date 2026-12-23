@@ -81,6 +81,10 @@ export async function assembleRecording(id: string): Promise<void> {
 
   const prefix = recordingPrefix(recording);
   const removeAll = async () => storage.remove((await storage.list(prefix)).map((o) => o.key));
+  /** Another run can finish the video first. Its file stays, unless the recording is gone. */
+  const removeUnlessReady = async () => {
+    if ((await getRecording(id))?.status !== "ready") await removeAll();
+  };
 
   const stored = (await storage.list(`${prefix}parts/`)).filter((o) => o.size > 0);
   const { keys, gap } = contiguousPieces(stored.map((o) => o.key));
@@ -95,9 +99,11 @@ export async function assembleRecording(id: string): Promise<void> {
       return null;
     });
   }
+  // The pieces can be missing because another run already used them.
+  if ((await getRecording(id))?.status !== "processing") return removeUnlessReady();
   if (!video) {
     await updateRecording(id, { status: "failed" }, ["processing"]);
-    return removeAll();
+    return removeUnlessReady();
   }
 
   await storage.put(videoKey(recording), video.bytes, recording.mime_type);
@@ -110,6 +116,6 @@ export async function assembleRecording(id: string): Promise<void> {
     ["processing"],
   );
   // Someone deleted the recording in the meantime: the video must not come back.
-  if (!ready) return removeAll();
+  if (!ready) return removeUnlessReady();
   await storage.remove(stored.map((o) => o.key));
 }

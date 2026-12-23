@@ -7,6 +7,10 @@ export type AttemptReplay = {
   state: ReplayState;
   /** Videos that can be played, in the order of the call. */
   videos: InterviewRecording[];
+  /** True when a part is missing or stops early. */
+  incomplete: boolean;
+  /** True while a part still has files. */
+  deletable: boolean;
   /** Days before the first deletion. */
   daysLeft: number;
 };
@@ -27,6 +31,8 @@ function attemptReplay(consent: RecordingConsent | null, recordings: InterviewRe
   return {
     state: replayState(consent, recordings, now),
     videos,
+    incomplete: recordings.some((r) => r.incomplete || r.status !== "ready"),
+    deletable: recordings.some((r) => r.status !== "deleted" && r.status !== "failed"),
     daysLeft: Math.min(...videos.map((r) => daysLeft(r.expires_at, now)), Number.MAX_SAFE_INTEGER),
   };
 }

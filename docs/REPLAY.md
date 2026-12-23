@@ -8,7 +8,7 @@ Le responsable de la protection des données doit approuver par écrit le texte 
 
 ## Mise en place
 
-1. Appliquez la migration `web/supabase/migrations/20261224090000_interview_replay.sql`.
+1. Appliquez la migration `supabase/migrations/20261224090000_interview_replay.sql`.
 2. Créez chez OVH un espace de stockage S3 **privé**, en France, pour chaque environnement. Ne partagez jamais un espace entre deux environnements : le nettoyage quotidien supprime les fichiers que sa base ne connaît pas.
 3. Renseignez les variables :
 

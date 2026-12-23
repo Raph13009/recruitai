@@ -1,5 +1,5 @@
 import "server-only";
-import { getJob } from "@/lib/db";
+import { getJob, usingPostgres, usingSupabase } from "@/lib/db";
 import { listRecordings, liveRecordingIds, updateRecording } from "@/lib/db/replay";
 import type { DeletionReason, InterviewRecording, RecordingStatus } from "@/lib/db/types";
 import { assembleRecording } from "@/lib/recording/service";
@@ -67,8 +67,12 @@ async function removeOrphans(now: number): Promise<number> {
   return orphans.length;
 }
 
-/** Daily cleanup. Throws, without deleting any unknown file, when the database does not answer. */
+/** Daily cleanup. Throws, without deleting any unknown file, when the database is absent or does not answer. */
 export async function runRecordingSweep(now = new Date()) {
+  // The demo store is empty at each start: every video would look unknown.
+  if (process.env.NODE_ENV === "production" && !usingPostgres() && !usingSupabase()) {
+    throw new Error("no database configured");
+  }
   const time = now.getTime();
   const result = { purged: 0, retried: 0, assembled: 0, orphans: 0, overdue: 0 };
 

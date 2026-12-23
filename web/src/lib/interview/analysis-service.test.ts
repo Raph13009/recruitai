@@ -117,6 +117,26 @@ describe("analyzeAttempt", () => {
     });
   });
 
+  it("keeps the job sheet of the day of the interview", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test");
+    answer({
+      name: { raw: "Je m'appelle Nora", normalized: "Nora" },
+      experience_sector: [], experience_tasks: [], candidate_questions: [],
+    });
+    await finish();
+    const before = (await report()).content;
+    await timedTurns("Je m'appelle Nora");
+    const { id, facts } = interview.job;
+    await db.upsertJob(interview.agencyId, {
+      id, status: "open", facts: { ...facts, salary_gross_hourly_eur: 99, location: "Ailleurs", working_hours: ["nuit"] },
+    });
+    await analyze();
+    const after = (await report()).content;
+    expect(after.declared.name?.normalized).toBe("Nora");
+    expect(after.job).toEqual(before.job);
+    expect(JSON.stringify(gemini.generateGeminiJson.mock.calls)).not.toContain("Ailleurs");
+  });
+
   it("keeps the report when no fact is found", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test");
     answer();

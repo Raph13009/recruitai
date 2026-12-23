@@ -1,16 +1,15 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { text } from "@/app/actions/form-state";
 import { requireRecruiter } from "@/lib/auth/dal";
-import { getRecording } from "@/lib/db/replay";
-import { purgeRecording } from "@/lib/recording/lifecycle";
+import { getSession } from "@/lib/db";
+import { purgeSessionRecordings } from "@/lib/recording/lifecycle";
 
-/** Deletes the given videos. The transcript and the analysis stay. There is no undo. */
-export async function removeRecording(formData: FormData): Promise<void> {
+/** Deletes every video of one attempt. The transcript and the analysis stay. There is no undo. */
+export async function removeAttemptVideos(formData: FormData): Promise<void> {
   const recruiter = await requireRecruiter();
-  for (const id of formData.getAll("id")) {
-    const recording = await getRecording(String(id));
-    if (recording?.agency_id === recruiter.agency.id) await purgeRecording(recording, "manual");
-  }
+  const session = await getSession(recruiter.agency.id, text(formData, "session"));
+  if (session) await purgeSessionRecordings(session.id, "manual", Number(text(formData, "attempt")));
   refresh();
 }

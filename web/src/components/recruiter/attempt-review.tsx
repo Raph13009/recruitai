@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2Icon } from "lucide-react";
-import { removeRecording } from "@/app/actions/recordings";
+import { removeAttemptVideos } from "@/app/actions/recordings";
 import { AnalysisView, type AnalysisProgress } from "@/components/recruiter/analysis-view";
 import type { AttemptPane, AttemptReplay } from "@/components/recruiter/attempt-panes";
 import { ReplayPlayer, type Marker, type ReplayHandle } from "@/components/recruiter/replay-player";
@@ -71,7 +71,7 @@ export function AttemptReview({
       </div>
       {showVideo && (
         <div className="min-w-0 lg:sticky lg:top-20">
-          <VideoCard replay={replay} markers={markers} player={player} />
+          <VideoCard sessionId={sessionId} attempt={pane.attempt} replay={replay} markers={markers} player={player} />
         </div>
       )}
       <ReportView report={report} />
@@ -111,10 +111,14 @@ function useMissingAnalysis(sessionId: string, pane: AttemptPane) {
 }
 
 function VideoCard({
+  sessionId,
+  attempt,
   replay,
   markers,
   player,
 }: {
+  sessionId: string;
+  attempt: number;
   replay: AttemptReplay;
   markers: Marker[];
   player: React.RefObject<ReplayHandle | null>;
@@ -129,23 +133,21 @@ function VideoCard({
         {state === "ready" ? (
           <>
             <ReplayPlayer ref={player} videos={videos} markers={markers} />
-            {videos.some((v) => v.incomplete) && <p className="text-muted-foreground">Vidéo incomplète</p>}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-muted-foreground">
-                Vidéo disponible encore {replay.daysLeft} jour{replay.daysLeft > 1 ? "s" : ""}
-              </p>
-              <DeleteVideoButton ids={videos.map((v) => v.id)} />
-            </div>
+            {replay.incomplete && <p className="text-muted-foreground">Vidéo incomplète</p>}
+            <p className="text-muted-foreground">
+              Vidéo disponible encore {replay.daysLeft} jour{replay.daysLeft > 1 ? "s" : ""}
+            </p>
           </>
         ) : (
           state !== "none" && <p className="text-muted-foreground">{NO_VIDEO[state]}</p>
         )}
+        {replay.deletable && <DeleteVideoButton sessionId={sessionId} attempt={attempt} />}
       </CardContent>
     </Card>
   );
 }
 
-function DeleteVideoButton({ ids }: { ids: string[] }) {
+function DeleteVideoButton({ sessionId, attempt }: { sessionId: string; attempt: number }) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
@@ -162,10 +164,9 @@ function DeleteVideoButton({ ids }: { ids: string[] }) {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Annuler</AlertDialogCancel>
-          <form action={removeRecording}>
-            {ids.map((id) => (
-              <input key={id} type="hidden" name="id" value={id} />
-            ))}
+          <form action={removeAttemptVideos}>
+            <input type="hidden" name="session" value={sessionId} />
+            <input type="hidden" name="attempt" value={attempt} />
             <AlertDialogAction type="submit" className="w-full bg-destructive text-destructive-foreground hover:bg-destructive/85">
               Supprimer
             </AlertDialogAction>

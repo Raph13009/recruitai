@@ -155,6 +155,30 @@ describe("assembleRecording", () => {
     expect(await filesOf(rec)).toEqual([]);
   });
 
+  it("keeps the video when two runs assemble it at the same time", async () => {
+    const rec = await storedRecording(interview, { status: "processing" });
+    await uploadPieces(rec, [1, 2, 3]);
+    await Promise.allSettled([service.assembleRecording(rec.id), service.assembleRecording(rec.id)]);
+    expect((await replay.getRecording(rec.id))?.status).toBe("ready");
+    expect(await filesOf(rec)).toEqual(["video.webm"]);
+  });
+
+  it("keeps the video when a late run finds the pieces already removed", async () => {
+    const rec = await storedRecording(interview, { status: "processing" });
+    await uploadPieces(rec, [1, 2, 3]);
+    const { replayStorage } = await import("@/lib/recording/storage");
+    const storage = replayStorage()!;
+    const list = storage.list.bind(storage);
+    const spy = vi.spyOn(storage, "list").mockImplementationOnce(async (prefix) => {
+      await service.assembleRecording(rec.id);
+      return list(prefix);
+    });
+    await service.assembleRecording(rec.id);
+    spy.mockRestore();
+    expect((await replay.getRecording(rec.id))?.status).toBe("ready");
+    expect(await filesOf(rec)).toEqual(["video.webm"]);
+  });
+
   it("stays in processing when the storage is down, so that the daily job retries", async () => {
     const { replayStorage } = await import("@/lib/recording/storage");
     const rec = await storedRecording(interview, { status: "processing" });

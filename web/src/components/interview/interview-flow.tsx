@@ -54,6 +54,7 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   const { active: recording, start: startRecording, stop: stopRecording, setVoice, setMuted } = useCallRecording(token);
   const camera = useCamera(recording);
   const cameraStream = camera.stream;
+  const heldCamera = camera.held;
   const startCamera = camera.start;
   const stopCamera = camera.stop;
   const takeMicStream = mic.takeStream;
@@ -116,7 +117,7 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
       if (endingRef.current) return;
       const attempt = { failed: false };
       // The engine owns `micStream` and can stop it, so the recording has its own copy.
-      const toRecord = consent && cameraStream && micStream ? { camera: cameraStream, mic: micStream.clone() } : null;
+      const toRecord = consent && heldCamera && micStream ? { camera: heldCamera, mic: micStream.clone() } : null;
       setJoinError(null);
       setCallError(null);
       setNotice(null);
@@ -185,7 +186,7 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
           if (!attempt.failed) fail(err instanceof Error ? err.message : "Connexion impossible.");
         });
     },
-    [token, experience.video, end, consent, cameraStream, startRecording, stopRecording, setVoice],
+    [token, experience.video, end, consent, heldCamera, startRecording, stopRecording, setVoice],
   );
 
   /**

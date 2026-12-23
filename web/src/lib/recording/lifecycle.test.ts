@@ -192,6 +192,13 @@ describe("daily sweep", () => {
     await storage.remove([old]);
   });
 
+  it("refuses to run in production without a database", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const run = lifecycle.runRecordingSweep();
+    vi.stubEnv("NODE_ENV", "test");
+    await expect(run).rejects.toThrow("no database");
+  });
+
   it("logs an error when a video stays more than a day after its date", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await readyVideo({ expires_at: new Date(Date.now() - 25 * HOUR).toISOString() });
@@ -231,21 +238,37 @@ describe("deleting an interview", () => {
 });
 
 describe("access", () => {
-  const remove = async (id: string) => {
-    const { removeRecording } = await import("@/app/actions/recordings");
+  const remove = async (attempt = 1) => {
+    const { removeAttemptVideos } = await import("@/app/actions/recordings");
     const form = new FormData();
-    form.set("id", id);
-    await removeRecording(form);
+    form.set("session", interview.sessionId);
+    form.set("attempt", String(attempt));
+    await removeAttemptVideos(form);
   };
 
   it("lets any recruiter of the agency delete a video, and nobody else", async () => {
     const rec = await readyVideo();
     as("owner", await startedInterview());
-    await remove(rec.id);
+    await remove();
     expect((await replay.getRecording(rec.id))?.status).toBe("ready");
     as("member");
-    await remove(rec.id);
+    await remove();
     expect(await replay.getRecording(rec.id)).toMatchObject({ status: "deleted", deletion_reason: "manual" });
+  });
+
+  it("deletes the parts that are not assembled yet, so that no video comes back", async () => {
+    const old = new Date(Date.now() - 2 * HOUR).toISOString();
+    const stuck = await storedRecording(interview, { created_at: old });
+    await uploadPieces(stuck, [1, 2]);
+    const rec = await readyVideo({ part: 2 });
+    const other = await readyVideo({ attempt_number: 2 });
+    as("member");
+    await remove();
+    await lifecycle.runRecordingSweep();
+    expect((await replay.getRecording(stuck.id))?.status).toBe("deleted");
+    expect((await replay.getRecording(rec.id))?.status).toBe("deleted");
+    expect(await filesOf(stuck)).toEqual([]);
+    expect((await replay.getRecording(other.id))?.status).toBe("ready");
   });
 
   it("lets a member change the job sheet but not its status", async () => {

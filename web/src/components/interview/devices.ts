@@ -131,5 +131,6 @@ export function useCamera(hold = false) {
   useEffect(() => stop, [stop]);
 
   const visible = hidden ? null : stream;
-  return { stream: visible, on: visible !== null, error, requesting, start, toggle, stop };
+  /** `held` is the open camera, also while the button shows black. */
+  return { stream: visible, held: stream, on: visible !== null, error, requesting, start, toggle, stop };
 }
