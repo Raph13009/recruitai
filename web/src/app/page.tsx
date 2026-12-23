@@ -112,7 +112,7 @@ const GUARDRAILS = [
   { icon: BanIcon, title: "Pas de verdict", text: "Score, classement et recommandation sont vides par conception, verrouillés jusque dans la base de données." },
   { icon: FileTextIcon, title: "Pas d’invention", text: "Les réponses sur le poste viennent de la fiche. Sinon : « le recruteur vous répondra »." },
   { icon: MessageSquareOffIcon, title: "Pas de questions sensibles", text: "Âge, origine, santé, situation familiale ou papiers ne sont jamais demandés." },
-  { icon: ShieldCheckIcon, title: "Texte seulement", text: "Ni audio ni vidéo enregistrés. La caméra du candidat ne quitte pas son appareil." },
+  { icon: ShieldCheckIcon, title: "Vidéo sur accord", text: "La vidéo n’est enregistrée qu’avec l’accord du candidat, puis supprimée après 60 jours au plus." },
   { icon: EraserIcon, title: "Effacement", text: "Un entretien se supprime en un clic, transcription et compte rendu compris." },
 ];
 
@@ -135,7 +135,7 @@ const FAQ = [
   },
   {
     q: "Qu’est-ce qui est conservé ?",
-    a: "Le texte de la conversation et les faits déclarés, avec les mots du candidat. L’audio et la vidéo ne sont pas enregistrés. Chaque entretien peut être supprimé définitivement depuis l’espace recruteur.",
+    a: "Le texte de la conversation et les faits déclarés, avec les mots du candidat. La vidéo n’est enregistrée qu’avec l’accord du candidat, puis supprimée après 60 jours au plus. Chaque entretien peut être supprimé définitivement depuis l’espace recruteur.",
   },
   {
     q: "Le candidat doit-il installer une application ?",

@@ -78,13 +78,14 @@ export function useMicCheck() {
 }
 
 /**
- * The candidate's own camera. It only feeds the local preview: the video never leaves the
- * browser, it is not recorded and not analysed.
+ * The candidate's own camera. With `hold`, the button shows black and keeps the device open, so a
+ * recording in progress goes on.
  */
-export function useCamera() {
+export function useCamera(hold = false) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const current = useRef<MediaStream | null>(null);
   const pending = useRef(false);
 
@@ -92,6 +93,7 @@ export function useCamera() {
     current.current?.getTracks().forEach((t) => t.stop());
     current.current = null;
     pending.current = false;
+    setHidden(false);
     setStream(null);
     setRequesting(false);
   }, []);
@@ -117,11 +119,17 @@ export function useCamera() {
 
   const toggle = useCallback(() => {
     if (pending.current) return;
-    if (current.current) stop();
+    const tracks = current.current?.getVideoTracks() ?? [];
+    if (current.current && (hold || tracks.some((t) => !t.enabled))) {
+      const show = tracks.some((t) => !t.enabled);
+      tracks.forEach((t) => (t.enabled = show));
+      setHidden(!show);
+    } else if (current.current) stop();
     else void start();
-  }, [start, stop]);
+  }, [hold, start, stop]);
 
   useEffect(() => stop, [stop]);
 
-  return { stream, on: stream !== null, error, requesting, toggle, stop };
+  const visible = hidden ? null : stream;
+  return { stream: visible, on: visible !== null, error, requesting, start, toggle, stop };
 }

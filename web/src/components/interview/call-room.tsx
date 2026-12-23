@@ -42,6 +42,7 @@ export interface CallRoomProps {
   error: string | null;
   startedAt: number | null;
   micMuted: boolean;
+  recording?: boolean;
   cameraStream: MediaStream | null;
   cameraRequesting?: boolean;
   onToggleMic: () => void;
@@ -55,7 +56,7 @@ export interface CallRoomProps {
 /** The video-call screen, on Raphaël's paper. Only the avatar's video sits on an ink tile. */
 export function CallRoom({
   visible, phase, persona, agency, logoUrl, jobTitle, videoRef, videoActive, agentSpeaking, candidateSpeaking,
-  getAgentLevel, progress, notice, error, startedAt, micMuted, cameraStream,
+  getAgentLevel, progress, notice, error, startedAt, micMuted, recording, cameraStream,
   cameraRequesting, onToggleMic, onToggleCamera, onDismissNotice, onStartSpeaking, onRetry, onLeave,
 }: CallRoomProps) {
   const elapsed = useElapsed(startedAt);
@@ -94,7 +95,19 @@ export function CallRoom({
               );
             })}
           </ol>
-          <span className="rounded-full bg-muted px-2.5 py-1 font-mono text-xs tabular-nums text-muted-foreground" aria-label="Durée de l'appel">
+          {recording && (
+            <span role="status" className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-medium text-destructive">
+              <span aria-hidden className="size-2 rounded-full bg-destructive motion-safe:animate-pulse" />
+              Enregistrement en cours
+            </span>
+          )}
+          <span
+            className={cn(
+              "rounded-full bg-muted px-2.5 py-1 font-mono text-xs tabular-nums text-muted-foreground",
+              recording && "hidden sm:inline",
+            )}
+            aria-label="Durée de l'appel"
+          >
             {formatClock(elapsed)}
           </span>
         </div>

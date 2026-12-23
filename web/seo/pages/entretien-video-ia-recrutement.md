@@ -15,7 +15,7 @@ Entretien vidéo IA pour le recrutement : le candidat voit un visage, entend une
 
 L'entretien se passe dans le navigateur, sans application à installer. Un avatar vidéo photoréaliste suit la voix : lèvres synchronisées, présence continue. Un badge « IA » reste affiché. L'IA se présente comme une IA dès la première phrase.
 
-Si le candidat préfère l'écrit, il peut répondre au clavier. La caméra est facultative : elle ne sert qu'à son aperçu local, l'image ne quitte pas son appareil. L'audio et la vidéo ne sont pas enregistrés par Siveva.
+Si le candidat préfère l'écrit, il peut répondre au clavier. La caméra est facultative. La vidéo n'est enregistrée qu'avec l'accord du candidat, puis supprimée après 60 jours au plus.
 
 ## Déroulé côté agence
 
@@ -39,7 +39,7 @@ L'agence travaille depuis son espace en ligne ; le candidat se connecte où il v
 ## Questions courantes
 
 **L'entretien vidéo IA enregistre-t-il le candidat ?**
-Non. Siveva ne conserve ni l'audio ni la vidéo. Seuls le texte de la conversation et les faits déclarés restent, et l'agence peut les supprimer.
+Seulement s'il l'accepte avant l'entretien. La vidéo n'est enregistrée qu'avec l'accord du candidat, puis supprimée après 60 jours au plus. Sans accord, l'entretien est identique et seuls le texte de la conversation et les faits déclarés restent. L'agence peut les supprimer.
 
 **Peut-on utiliser le visage d'un recruteur de l'agence ?**
 Oui, avec son accord. L'avatar se crée chez le fournisseur d'avatars à partir d'une vidéo courte et d'un consentement, puis se choisit dans les réglages. L'IA continue de se présenter comme une IA.

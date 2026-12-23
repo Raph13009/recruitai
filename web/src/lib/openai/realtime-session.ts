@@ -1,7 +1,7 @@
 import "server-only";
 import { env, requireEnv } from "@/lib/env";
 import type { CandidateMemory } from "@/lib/interview/memory";
-import { buildResumeNote } from "@/lib/interview/prompt";
+import { buildResumeNote, recordingNote } from "@/lib/interview/prompt";
 import { resolveSystemInstruction } from "@/lib/interview/system-instruction";
 import type { JobBrief } from "@/lib/job";
 import { resolveOpenAiVoice } from "@/lib/interview/openai-voices";
@@ -31,12 +31,15 @@ export async function createOpenAiRealtimeSession(input: {
   /** Agency voice setting (OpenAI id like `coral`, or legacy Gemini name mapped automatically). */
   voice: string;
   resume?: CandidateMemory;
+  /** True when the browser records this call with the candidate's agreement. */
+  recorded: boolean;
 }): Promise<OpenAiRealtimeSessionPayload> {
   const apiKey = requireEnv(env.openaiApiKey(), "OPENAI_API_KEY");
   const voice = resolveOpenAiVoice(input.voice);
   const instructions =
     resolveSystemInstruction(input.job, input.persona, input.voice) +
     (input.resume ? buildResumeNote(input.resume) : "") +
+    recordingNote(input.recorded) +
     "\n\nPAROLE (obligatoire)\n" +
     "- Tu parles uniquement en français de France (métropolitain), jamais en anglais.\n" +
     "- Accent français natif uniquement : aucune teinte américaine, britannique ou canadienne.\n" +

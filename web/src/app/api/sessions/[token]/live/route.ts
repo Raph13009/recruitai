@@ -10,7 +10,7 @@ import { voiceGender } from "@/lib/interview/voices";
 import { createOpenAiRealtimeSession } from "@/lib/openai/realtime-session";
 import { getPromptPack } from "@/lib/prompt-packs/registry";
 import { purgeSessionRecordings } from "@/lib/recording/lifecycle";
-import { CONSENT_TEXT_VERSION, currentAttempt } from "@/lib/recording/policy";
+import { CONSENT_TEXT_VERSION, currentAttempt, recordingAvailable } from "@/lib/recording/policy";
 import { isTavusQuotaError } from "@/lib/tavus/client";
 import { createTavusInterviewSession } from "@/lib/tavus/session";
 import { tavusCallback } from "@/lib/tavus/transcript";
@@ -32,7 +32,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
   const { token } = await ctx.params;
   const found = await getSessionContext(token);
   if (!found) return fail("Lien d'entretien invalide.", 404);
-  const { session, brief, agency } = found;
+  const { session, job, brief, agency } = found;
   const maxAttempts = session.max_attempts ?? 1;
   const attemptsUsed = session.attempts_used ?? 0;
   if (session.status === "completed" && attemptsUsed >= maxAttempts) {
@@ -50,13 +50,19 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
   const body = await readJson(req, bodySchema);
   if ("error" in body) return body.error;
 
+  let recorded = false;
   if (body.data.recording) {
+    const { accepted, camera } = body.data.recording;
     // Without a stored choice the recording cannot start, but the interview must.
-    await saveConsent({
+    const stored = await saveConsent({
       session_id: session.id, agency_id: session.agency_id, attempt_number: currentAttempt(session),
-      ...body.data.recording, text_version: CONSENT_TEXT_VERSION, decided_at: new Date().toISOString(),
-    }).catch((err) => console.error("[live] recording choice not stored", err));
-    if (!body.data.recording.accepted) {
+      accepted, camera, text_version: CONSENT_TEXT_VERSION, decided_at: new Date().toISOString(),
+    }).then(() => true, (err) => {
+      console.error("[live] recording choice not stored", err);
+      return false;
+    });
+    recorded = stored && accepted && camera && recordingAvailable(job);
+    if (!accepted) {
       await purgeSessionRecordings(session.id, "manual", currentAttempt(session))
         .catch((err) => console.error("[live] earlier parts not deleted", err));
     }
@@ -88,6 +94,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
         faceCatalog: "agency",
         resume: session.status === "in_progress" ? session.memory : undefined,
         callback,
+        recorded,
       });
       if (callback) {
         await linkConversation({
@@ -139,6 +146,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
         persona,
         voice,
         resume: resumed ? session.memory : undefined,
+        recorded,
       });
       await markStarted(token, "audio", "gemini");
       return Response.json({
@@ -164,6 +172,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
       persona,
       voice,
       resume: resumed ? session.memory : undefined,
+      recorded,
     });
     await markStarted(token, "audio", "gemini");
     return Response.json({

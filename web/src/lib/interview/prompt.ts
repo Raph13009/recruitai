@@ -10,7 +10,7 @@ export const DEFAULT_PERSONA = "Camille";
  * follows the interviewer chosen by the agency.
  */
 export const AI_DISCLOSURE_TEMPLATE =
-  "Vous allez échanger avec {persona}, une IA, et non avec une personne réelle : sa voix et son visage en visio sont générés par ordinateur. L'IA pose quelques questions sur votre expérience et vos disponibilités. Elle ne note pas, ne classe pas et ne décide rien : une personne de l'agence lit le compte rendu. Seul le texte de la conversation est conservé, jamais l'audio ni la vidéo.";
+  "Vous allez échanger avec {persona}, une IA, et non avec une personne réelle : sa voix et son visage en visio sont générés par ordinateur. L'IA pose quelques questions sur votre expérience et vos disponibilités. Elle ne note pas, ne classe pas et ne décide rien : une personne de l'agence lit le compte rendu. Le texte de la conversation est conservé. La vidéo n'est enregistrée que si vous l'acceptez.";
 
 export const renderDisclosure = (template: string, persona: string) =>
   template.replaceAll("{persona}", persona.trim() || DEFAULT_PERSONA);
@@ -99,6 +99,20 @@ export function buildResumeNote(memory: CandidateMemory): string {
 La connexion a été interrompue et l'entretien reprend maintenant. Ne refais pas l'ouverture. Excuse-toi en une phrase pour la coupure, puis reprends à la première information encore manquante.
 Déjà recueilli (ne repose pas ces questions) :
 ${known.length ? known.map((k) => `- ${k}`).join("\n") : "- rien pour l'instant : reprends à l'expérience."}`;
+}
+
+/** What the interviewer must answer about recording. It goes after the pack, whose text an agency can change. */
+export function recordingNote(recorded: boolean): string {
+  return `
+
+## Enregistrement
+Cette section a priorité sur toute autre indication au sujet de l'enregistrement.
+${
+    recorded
+      ? "La vidéo de cet entretien, image et son, est enregistrée avec l'accord du candidat. Le recruteur peut la revoir. Elle est supprimée après 60 jours au plus, ou à la clôture du poste. Le candidat peut demander sa suppression à tout moment."
+      : "La vidéo de cet entretien n'est pas enregistrée, ni l'image ni le son. Seul le texte de la conversation est conservé."
+  }
+N'en parle que si le candidat pose la question. Réponds alors simplement et exactement.`;
 }
 
 /** Provider-agnostic identity block (Tavus PAL base + Gemini/OpenAI sessions). */

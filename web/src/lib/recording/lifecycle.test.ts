@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, utimesSync } from "node:fs";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { filesOf, startedInterview, storedRecording, uploadPieces, useTemporaryReplay } from "@/lib/recording/test-kit";
+import { filesOf, startedInterview, storedRecording, uploadPieces, temporaryReplay } from "@/lib/recording/test-kit";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
@@ -12,7 +12,7 @@ vi.mock("@/lib/auth/dal", () => ({
   getCurrentRecruiter: async () => signedIn.recruiter,
 }));
 
-const cleanup = useTemporaryReplay();
+const cleanup = temporaryReplay();
 let db: typeof import("@/lib/db");
 let replay: typeof import("@/lib/db/replay");
 let service: typeof import("@/lib/recording/service");

@@ -69,4 +69,4 @@
 
 ## Cadre démo Lab (demo)
 
-Entretien de démonstration RecruitAI : pas d’enregistrement audio/vidéo côté Lab Pipecat ; le compte rendu éventuel est destiné à une relecture humaine. Ne promets pas d’action RH réelle non réalisée.
+Entretien de démonstration RecruitAI : le compte rendu éventuel est destiné à une relecture humaine. Ne promets pas d’action RH réelle non réalisée.

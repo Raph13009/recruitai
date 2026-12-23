@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 const POINTS = [
   "Un premier entretien en visio, mené par une IA qui se présente comme telle",
   "Un compte rendu factuel pour chaque candidat, sans score ni classement",
-  "Seul le texte est conservé : ni audio, ni vidéo",
+  "La vidéo n’est enregistrée qu’avec l’accord du candidat, puis supprimée après 60 jours au plus",
 ];
 
 /** Two-column card shared by the sign-in and sign-up pages: the form, and what the product does. */

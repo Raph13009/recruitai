@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { startedInterview, useTemporaryReplay } from "@/lib/recording/test-kit";
+import { startedInterview, temporaryReplay } from "@/lib/recording/test-kit";
 
 vi.mock("server-only", () => ({}));
 
-const cleanup = useTemporaryReplay();
+const cleanup = temporaryReplay();
 for (const key of ["GEMINI_API_KEY", "google_api_key", "OPENAI_API_KEY", "TAVUS_API_KEY"]) vi.stubEnv(key, "");
 afterAll(cleanup);
 

@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { startedInterview, useTemporaryReplay } from "@/lib/recording/test-kit";
+import { startedInterview, temporaryReplay } from "@/lib/recording/test-kit";
 
 vi.mock("server-only", () => ({}));
 const analysis = vi.hoisted(() => ({ analyzeWhenReady: vi.fn(async () => {}) }));
@@ -10,7 +10,7 @@ vi.mock("next/server", async (original) => ({
   after: (run: () => unknown) => void run(),
 }));
 
-const cleanup = useTemporaryReplay();
+const cleanup = temporaryReplay();
 vi.stubEnv("TAVUS_CALLBACK_SECRET", "secret");
 afterAll(cleanup);
 afterEach(() => void vi.restoreAllMocks());

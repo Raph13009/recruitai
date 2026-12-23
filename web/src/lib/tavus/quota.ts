@@ -26,6 +26,7 @@ export async function checkTavusQuota(): Promise<TavusQuotaStatus> {
       faceId: defaultAgencyTavusFaceId(),
       faceCatalog: "agency",
       testMode: true,
+      recorded: false,
       job: getDemoJobBrief(),
     });
     await stopTavusConversation(session.conversation_id);

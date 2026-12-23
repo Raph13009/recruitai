@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { startedInterview, useTemporaryReplay } from "@/lib/recording/test-kit";
+import { startedInterview, temporaryReplay } from "@/lib/recording/test-kit";
 
 vi.mock("server-only", () => ({}));
 const gemini = vi.hoisted(() => ({ generateGeminiJson: vi.fn() }));
@@ -10,7 +10,7 @@ vi.mock("@/lib/auth/dal", () => ({
   getCurrentRecruiter: async () => ({ id: "r", role: "member", agency: { id: signedIn.agencyId, name: "x" } }),
 }));
 
-const cleanup = useTemporaryReplay();
+const cleanup = temporaryReplay();
 afterAll(cleanup);
 
 let db: typeof import("@/lib/db");

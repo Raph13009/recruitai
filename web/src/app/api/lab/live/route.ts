@@ -48,6 +48,7 @@ export async function POST(req: Request) {
         persona,
         faceId,
         faceCatalog: "lab",
+        recorded: false,
       });
       return Response.json({
         engine: "tavus_full",

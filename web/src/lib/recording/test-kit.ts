@@ -13,7 +13,7 @@ export const fixturePieces = (kind: "mp4" | "webm") =>
     .map((name) => new Uint8Array(readFileSync(path.join(FIXTURES, kind, name))));
 
 /** Call before importing any module that reads the environment. Returns the cleanup. */
-export function useTemporaryReplay(): () => void {
+export function temporaryReplay(): () => void {
   const dir = mkdtempSync(path.join(tmpdir(), "replay-kit-"));
   vi.stubEnv("USE_MOCK_DB", "true");
   vi.stubEnv("MOCK_DB_PERSIST", "false");

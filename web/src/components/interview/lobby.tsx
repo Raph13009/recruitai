@@ -20,6 +20,7 @@ export function Lobby({
   payload,
   mic,
   camera,
+  recordingAccepted,
   joining,
   error,
   onJoin,
@@ -33,6 +34,7 @@ export function Lobby({
     requesting?: boolean;
     toggle: () => void;
   };
+  recordingAccepted: boolean;
   joining: boolean;
   error: string | null;
   onJoin: () => void;
@@ -95,6 +97,13 @@ export function Lobby({
           </div>
           {!micReady && (
             <p className="mt-2 text-sm text-muted-foreground">{MIC_HELP[mic.state as Exclude<MicState, "ready">]}</p>
+          )}
+          {recordingAccepted && (
+            <p role="status" className="mt-2 text-sm text-muted-foreground">
+              {camera.on
+                ? "L’enregistrement commence avec l’entretien."
+                : "Sans caméra, l’entretien n’est pas enregistré en vidéo."}
+            </p>
           )}
           {camera.error && <p className="mt-1 text-sm text-destructive">{camera.error}</p>}
         </section>

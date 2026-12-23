@@ -39,6 +39,7 @@ export async function POST(req: Request) {
       faceId: parsed.data.faceId,
       persona: "Camille",
       testMode: true,
+      recorded: false,
       job: getDemoJobBrief(),
     });
     const initMs = Math.round(performance.now() - started);

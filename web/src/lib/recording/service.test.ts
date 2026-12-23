@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { filesOf, startedInterview, storedRecording, uploadPieces, useTemporaryReplay } from "@/lib/recording/test-kit";
+import { filesOf, startedInterview, storedRecording, uploadPieces, temporaryReplay } from "@/lib/recording/test-kit";
 
 vi.mock("server-only", () => ({}));
 
-const cleanup = useTemporaryReplay();
+const cleanup = temporaryReplay();
 let db: typeof import("@/lib/db");
 let replay: typeof import("@/lib/db/replay");
 let service: typeof import("@/lib/recording/service");

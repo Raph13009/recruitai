@@ -1,6 +1,6 @@
 import "server-only";
 import type { CandidateMemory } from "@/lib/interview/memory";
-import { buildOpeningLine, buildResumeNote, buildTavusPalSystemPrompt } from "@/lib/interview/prompt";
+import { buildOpeningLine, buildResumeNote, buildTavusPalSystemPrompt, recordingNote } from "@/lib/interview/prompt";
 import { resolveSystemInstruction } from "@/lib/interview/system-instruction";
 import type { JobBrief } from "@/lib/job";
 import { getPromptPack } from "@/lib/prompt-packs/registry";
@@ -41,6 +41,8 @@ export async function createTavusInterviewSession(input: {
   faceCatalog?: TavusFaceCatalog;
   /** Dry-run: create ended conversation, no join / no spend. */
   testMode?: boolean;
+  /** True when the browser records this call with the candidate's agreement. */
+  recorded: boolean;
   /** Where Tavus sends the transcript after the call. */
   callback?: { callback_url: string; callback_secret: string } | null;
 }): Promise<TavusLivePayload> {
@@ -76,15 +78,17 @@ Sans end_call, la visio reste ouverte : c'est une erreur. Ne repose aucune quest
   // Prompt packs are long (~23k): put head in PAL system_prompt (12k) and tail in context (8k).
   const PAL_LIMIT = 12_000;
   const CTX_LIMIT = 8_000;
-  const hangupBudget = hangupDirective.length;
+  // The PAL is shared by all interviews, so what is true for this call only goes in the context.
+  const contextEnd = recordingNote(input.recorded) + hangupDirective;
+  const tailBudget = CTX_LIMIT - contextEnd.length;
   const usesPack = Boolean(getPromptPack(input.job.prompt_pack_id ?? input.job.scenario_id));
   const palPrompt = usesPack
     ? baseInstruction.slice(0, PAL_LIMIT)
     : hangupDirective + buildTavusPalSystemPrompt(input.persona);
   const packTail = usesPack
-    ? baseInstruction.slice(PAL_LIMIT, PAL_LIMIT + CTX_LIMIT - hangupBudget)
-    : baseInstruction.slice(0, CTX_LIMIT - hangupBudget);
-  const context = `${packTail}${hangupDirective}`.slice(0, CTX_LIMIT);
+    ? baseInstruction.slice(PAL_LIMIT, PAL_LIMIT + tailBudget)
+    : baseInstruction.slice(0, tailBudget);
+  const context = `${packTail}${contextEnd}`;
 
   const { fullPalId, echoPalId } = await ensureRecruitAiPals(palPrompt);
   const palId = input.mode === "echo" ? echoPalId : fullPalId;
@@ -95,7 +99,7 @@ Sans end_call, la visio reste ouverte : c'est une erreur. Ne repose aucune quest
     pal_id: palId,
     face_id: faceId,
     conversation_name: `RecruitAI · ${input.job.job_title}`.slice(0, 80),
-    conversational_context: context.slice(0, CTX_LIMIT),
+    conversational_context: context,
     custom_greeting: input.mode === "full" ? opening : undefined,
     test_mode: input.testMode === true,
     ...input.callback,

@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, Loader2Icon } from "lucide-react";
 import { AgencyBrandHeader } from "@/components/interview/agency-brand-header";
 import { InterviewBrief } from "@/components/interview/brief";
 import { CallRoom, type CallPhase } from "@/components/interview/call-room";
 import { useCamera, useMicCheck } from "@/components/interview/devices";
 import { Lobby } from "@/components/interview/lobby";
+import { useCallRecording } from "@/components/interview/use-call-recording";
 import { AgencyBanner } from "@/components/recruiter/agency-banner";
 import { Button } from "@/components/ui/button";
 import { accentVars } from "@/lib/branding";
@@ -39,6 +40,9 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   const [progress, setProgress] = useState<InterviewProgress>(EMPTY_PROGRESS);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [endReason, setEndReason] = useState<EndReason | null>(null);
+  /** The answer about the recording, or null when the page did not ask. */
+  const [consent, setConsent] = useState<boolean | null>(null);
+  const [sendingVideo, setSendingVideo] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const engineRef = useRef<InterviewEngine | null>(null);
@@ -47,7 +51,10 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   const micMutedRef = useRef(false);
 
   const mic = useMicCheck();
-  const camera = useCamera();
+  const { active: recording, start: startRecording, stop: stopRecording, setVoice, setMuted } = useCallRecording(token);
+  const camera = useCamera(recording);
+  const cameraStream = camera.stream;
+  const startCamera = camera.start;
   const stopCamera = camera.stop;
   const takeMicStream = mic.takeStream;
   const enableMic = mic.enable;
@@ -59,15 +66,19 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
       const engine = engineRef.current;
       engineRef.current = null;
       const mode = engine?.video ? "avatar" : "audio";
+      const videoSent = stopRecording();
       engine?.close();
       await engine?.settle().catch(() => undefined);
       await postJson(`/api/sessions/${token}/complete`, { reason, mode }).catch(() => undefined);
       stopCamera();
       setAttemptsUsed((n) => Math.min(maxAttempts, n + 1));
       setEndReason(reason);
+      setSendingVideo(videoSent !== null);
       setStep("done");
+      await videoSent;
+      setSendingVideo(false);
     },
-    [token, stopCamera, maxAttempts],
+    [token, stopCamera, stopRecording, maxAttempts],
   );
 
   const retry = useCallback(() => {
@@ -83,16 +94,29 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
     setCandidateSpeaking(false);
     setMicMuted(false);
     micMutedRef.current = false;
+    setMuted(false);
+    setConsent(null);
     setProgress(EMPTY_PROGRESS);
     setStartedAt(null);
     setStep("brief");
-  }, []);
+  }, [setMuted]);
+
+  const answerBrief = useCallback(
+    (accepted: boolean | null) => {
+      setConsent(accepted);
+      if (accepted) void startCamera();
+      setStep("lobby");
+    },
+    [startCamera],
+  );
 
   /** Must run straight from a click: browsers only let audio and video start on a user gesture. */
   const join = useCallback(
     (micStream: MediaStream | null) => {
       if (endingRef.current) return;
       const attempt = { failed: false };
+      // The engine owns `micStream` and can stop it, so the recording has its own copy.
+      const toRecord = consent && cameraStream && micStream ? { camera: cameraStream, mic: micStream.clone() } : null;
       setJoinError(null);
       setCallError(null);
       setNotice(null);
@@ -105,6 +129,8 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
         engineRef.current?.close();
         engineRef.current = null;
         micStream?.getTracks().forEach((t) => t.stop());
+        toRecord?.mic.getTracks().forEach((t) => t.stop());
+        void stopRecording();
         setJoining(false);
         setAgentSpeaking(false);
         setCandidateSpeaking(false);
@@ -126,7 +152,7 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
         onAgentSpeaking: setAgentSpeaking,
         onCandidateSpeaking: setCandidateSpeaking,
         onVideo: setVideoActive,
-        onVoiceStream: () => undefined,
+        onVoiceStream: setVoice,
         onNotice: setNotice,
         onEnded: () => void end("completed"),
         onError: fail,
@@ -138,13 +164,16 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
         video: videoRef.current,
         micEnabled: true,
         micStream,
+        recording: consent === null ? undefined : { accepted: consent, camera: toRecord !== null },
         handlers,
       })
         .then(({ engine, needsClick }) => {
           if (attempt.failed || endingRef.current) {
             engine.close();
+            toRecord?.mic.getTracks().forEach((t) => t.stop());
             return;
           }
+          if (toRecord) startRecording(toRecord.camera, toRecord.mic);
           engineRef.current = engine;
           void engine.setMicMuted(micMutedRef.current);
           everLiveRef.current = true;
@@ -156,7 +185,7 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
           if (!attempt.failed) fail(err instanceof Error ? err.message : "Connexion impossible.");
         });
     },
-    [token, experience.video, end],
+    [token, experience.video, end, consent, cameraStream, startRecording, stopRecording, setVoice],
   );
 
   /**
@@ -166,6 +195,7 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   const joinFromLobby = useCallback(() => {
     micMutedRef.current = false;
     setMicMuted(false);
+    setMuted(false);
     // Mic already open: stay synchronous so AudioContext/TTS unlock stay in the gesture.
     if (mic.state === "ready") {
       join(takeMicStream());
@@ -181,19 +211,27 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
       }
       join(takeMicStream());
     });
-  }, [join, takeMicStream, enableMic, mic.state]);
+  }, [join, takeMicStream, enableMic, mic.state, setMuted]);
+
+  /** After a cut. A recorded call needs the microphone here, to record it again. */
+  const rejoin = useCallback(() => {
+    if (consent) void enableMic().then(() => join(takeMicStream()));
+    else join(null);
+  }, [consent, enableMic, join, takeMicStream]);
 
   const toggleMic = useCallback(() => {
     const next = !micMutedRef.current;
     micMutedRef.current = next;
     setMicMuted(next);
+    setMuted(next);
     void engineRef.current?.setMicMuted(next).then((applied) => {
       if (applied || micMutedRef.current !== next) return;
       // The mic could not be opened: show it as off again.
       micMutedRef.current = true;
       setMicMuted(true);
+      setMuted(true);
     });
-  }, []);
+  }, [setMuted]);
 
   /** The browser blocked the sound at first: this click lets the interviewer speak. */
   const startSpeaking = useCallback(() => {
@@ -213,8 +251,9 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   useEffect(
     () => () => {
       engineRef.current?.close();
+      void stopRecording();
     },
-    [],
+    [stopRecording],
   );
 
   const finished = step === "done";
@@ -231,13 +270,23 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
         </header>
       )}
 
-      {step === "brief" && <InterviewBrief payload={payload} onContinue={() => setStep("lobby")} />}
+      {step === "brief" && <InterviewBrief payload={payload} onContinue={answerBrief} />}
 
       {step === "lobby" && (
-        <Lobby payload={payload} mic={mic} camera={camera} joining={joining} error={joinError} onJoin={joinFromLobby} />
+        <Lobby
+          payload={payload}
+          mic={mic}
+          camera={camera}
+          recordingAccepted={consent === true}
+          joining={joining}
+          error={joinError}
+          onJoin={joinFromLobby}
+        />
       )}
 
-      {finished && (
+      {finished && sendingVideo && <SendingVideo />}
+
+      {finished && !sendingVideo && (
         <Goodbye
           agency={payload.agency}
           bannerUrl={branding.banner_url}
@@ -265,17 +314,33 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
           error={callError}
           startedAt={startedAt}
           micMuted={micMuted}
-          cameraStream={camera.stream}
+          recording={recording}
+          cameraStream={cameraStream}
           cameraRequesting={camera.requesting}
           onToggleMic={toggleMic}
           onToggleCamera={camera.toggle}
           onDismissNotice={dismissNotice}
           onStartSpeaking={startSpeaking}
-          onRetry={() => join(null)}
+          onRetry={rejoin}
           onLeave={leave}
         />
       )}
     </div>
+  );
+}
+
+function SendingVideo() {
+  return (
+    <section
+      role="status"
+      className="mx-auto flex min-h-[calc(100svh-4.5rem)] w-full max-w-xl flex-col items-center justify-center px-6 pb-16 text-center"
+    >
+      <Loader2Icon className="size-8 animate-spin text-primary" />
+      <h1 className="display mt-6 text-3xl font-semibold">Envoi de la vidéo…</h1>
+      <p className="mt-4 text-muted-foreground">
+        L’entretien est terminé. Gardez cette page ouverte quelques secondes.
+      </p>
+    </section>
   );
 }
 

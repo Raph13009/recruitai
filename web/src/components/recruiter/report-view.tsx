@@ -125,7 +125,7 @@ export function TranscriptView({ turns, persona }: { turns: TranscriptTurn[]; pe
       <CardHeader className="shrink-0">
         <CardTitle className="display text-2xl font-semibold">Transcription</CardTitle>
         <CardDescription>
-          {turns.length ? `${turns.length} prises de parole. Texte seulement, ni audio ni vidéo.` : "Aucune prise de parole enregistrée."}
+          {turns.length ? `${turns.length} prises de parole.` : "Aucune prise de parole enregistrée."}
         </CardDescription>
       </CardHeader>
       {turns.length > 0 && (

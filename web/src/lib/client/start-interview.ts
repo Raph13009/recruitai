@@ -31,6 +31,8 @@ export interface StartOptions {
   micDeviceId?: string;
   micEnabled?: boolean;
   micStream?: MediaStream | null;
+  /** The candidate's answer about the recording. Absent when the page did not ask. */
+  recording?: { accepted: boolean; camera: boolean };
   handlers: EngineHandlers;
 }
 
@@ -115,7 +117,9 @@ export async function startInterview(opts: StartOptions): Promise<StartedIntervi
 
   let info: LiveResponse;
   try {
-    info = await postJson<LiveResponse>(sessionApi(opts.token, "live"), { video: opts.wantVideo });
+    info = await postJson<LiveResponse>(sessionApi(opts.token, "live"), {
+      video: opts.wantVideo, recording: opts.recording,
+    });
   } catch (err) {
     speaker.close();
     opts.micStream?.getTracks().forEach((t) => t.stop());

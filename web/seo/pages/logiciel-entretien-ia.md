@@ -18,7 +18,7 @@ Logiciel d'entretien IA conçu pour les agences qui enchaînent les premiers app
 3. Le candidat passe l'entretien quand il peut. L'IA se présente comme une IA, pose les questions du poste, et demande un exemple quand la réponse est vague.
 4. Vous ouvrez le compte rendu : expérience, disponibilité, créneau, attente salariale, questions du candidat, avec ses mots exacts.
 
-Un entretien dure environ 5 minutes. L'audio et la vidéo ne sont pas enregistrés : seuls le texte de la conversation et les faits déclarés sont conservés. Chaque entretien peut être supprimé depuis l'espace recruteur.
+Un entretien dure environ 5 minutes. Le texte de la conversation et les faits déclarés sont conservés. La vidéo n'est enregistrée qu'avec l'accord du candidat, puis supprimée après 60 jours au plus. Chaque entretien peut être supprimé depuis l'espace recruteur.
 
 ## Ce que cela coûte
 

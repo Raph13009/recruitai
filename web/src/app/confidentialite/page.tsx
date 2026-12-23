@@ -11,21 +11,33 @@ const SECTIONS: { title: string; body: string[] }[] = [
     title: "Ce qui est conservé",
     body: [
       "Le texte de la conversation entre le candidat et l’intervieweur IA, et les informations déclarées par le candidat (expérience, disponibilité, créneau, attente salariale, questions), avec ses propres mots.",
+      "La vidéo de l’entretien, image et son, seulement si le candidat l’accepte avant l’appel et active sa caméra. Le choix du candidat est conservé avec sa date.",
+      "Une analyse du texte pour aider le recruteur à relire : un résumé, les sujets abordés et les points à vérifier, avec les citations du candidat.",
       "Un repère interne choisi par le recruteur pour retrouver l’entretien. Le nom complet n’est pas nécessaire.",
     ],
   },
   {
     title: "Ce qui n’est pas conservé",
     body: [
-      "L’audio et la vidéo de l’entretien ne sont pas enregistrés par Siveva.",
-      "La caméra du candidat, facultative, ne sert qu’à son propre aperçu : l’image reste sur son appareil, elle n’est ni transmise ni analysée.",
+      "Sans l’accord du candidat, ou sans caméra, ni l’image ni le son de l’entretien ne sont enregistrés. L’entretien se déroule de la même façon.",
+      "L’image du candidat n’est jamais analysée : ni visage, ni expression, ni émotion.",
+    ],
+  },
+  {
+    title: "Où est la vidéo, et pour combien de temps",
+    body: [
+      "Les vidéos sont hébergées en France par OVH, dans un espace privé. Seuls les recruteurs de l’agence peuvent les ouvrir.",
+      "Une vidéo est supprimée 60 jours après l’entretien au plus tard, et dès que l’agence clôture le poste.",
+      "Le candidat peut demander la suppression de sa vidéo à l’agence à tout moment.",
     ],
   },
   {
     title: "Services qui traitent la conversation",
     body: [
       "Pendant l’appel, la voix du candidat est envoyée en temps réel à Google (Gemini Live) pour produire les réponses vocales de l’intervieweur.",
-      "Quand la visio avec avatar est activée, la voix de l’intervieweur est envoyée à LiveAvatar (HeyGen) qui génère la vidéo du visage synchronisé. La voix du candidat n’est pas envoyée à ce service.",
+      "Quand la visio est assurée par Tavus, la voix du candidat est envoyée en temps réel à Tavus, qui produit les réponses, le visage de l’intervieweur et la transcription.",
+      "Après l’appel, le texte de la conversation est envoyé à Google (Gemini) pour préparer le compte rendu et l’analyse.",
+      "Quand la visio est assurée par LiveAvatar, la voix de l’intervieweur est envoyée à ce service (HeyGen) qui génère la vidéo du visage synchronisé. La voix du candidat n’est pas envoyée à ce service.",
       "Les clés d’accès à ces services restent sur le serveur ; le navigateur ne reçoit que des jetons de courte durée.",
     ],
   },
