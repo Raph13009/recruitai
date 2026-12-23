@@ -256,6 +256,8 @@ export interface CandidateSessionPayload {
     start_date_fr: string;
   };
   ai_disclosure: string;
+  /** The page must ask whether the candidate accepts a video recording. */
+  recording_available: boolean;
   experience: {
     persona_name: string;
     /** Which engine the call will use, decided by the server configuration. */

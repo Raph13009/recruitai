@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { fail, handleError, readJson } from "@/lib/api";
 import { getSessionContext, markStarted } from "@/lib/db";
+import { saveConsent } from "@/lib/db/replay";
 import { env } from "@/lib/env";
 import { createLiveToken } from "@/lib/gemini/token";
 import { plannedExperience } from "@/lib/interview/experience";
@@ -8,12 +9,17 @@ import { resolveAgencyVisioRuntime } from "@/lib/interview/runtime";
 import { voiceGender } from "@/lib/interview/voices";
 import { createOpenAiRealtimeSession } from "@/lib/openai/realtime-session";
 import { getPromptPack } from "@/lib/prompt-packs/registry";
+import { CONSENT_TEXT_VERSION, currentAttempt } from "@/lib/recording/policy";
 import { isTavusQuotaError } from "@/lib/tavus/client";
 import { createTavusInterviewSession } from "@/lib/tavus/session";
 
 const MAX_RECONNECTS = 3;
 
-const bodySchema = z.object({ video: z.boolean().optional() });
+const bodySchema = z.object({
+  video: z.boolean().optional(),
+  /** The candidate's answer to the recording question. Absent when the page did not ask. */
+  recording: z.object({ accepted: z.boolean(), camera: z.boolean() }).optional(),
+});
 
 /**
  * Candidate interview live mint from a job invite.
@@ -41,6 +47,14 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
 
   const body = await readJson(req, bodySchema);
   if ("error" in body) return body.error;
+
+  if (body.data.recording) {
+    // Without a stored choice the recording cannot start, but the interview must.
+    await saveConsent({
+      session_id: session.id, agency_id: session.agency_id, attempt_number: currentAttempt(session),
+      ...body.data.recording, text_version: CONSENT_TEXT_VERSION, decided_at: new Date().toISOString(),
+    }).catch((err) => console.error("[live] recording choice not stored", err));
+  }
 
   const interviewer = agency.interviewer;
   const runtime = resolveAgencyVisioRuntime(interviewer);

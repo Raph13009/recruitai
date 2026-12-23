@@ -7,6 +7,7 @@ import { withBranding } from "@/lib/branding";
 import { env } from "@/lib/env";
 import { DEFAULT_PERSONA, renderDisclosure } from "@/lib/interview/prompt";
 import { toJobBrief, type JobBrief } from "@/lib/job";
+import { recordingAvailable } from "@/lib/recording/policy";
 import {
   agencyFaceById,
   defaultAgencyTavusFaceId,
@@ -150,7 +151,7 @@ export function candidatePayloadOf(
   ctx: SessionContext,
   experience: Omit<CandidateSessionPayload["experience"], "persona_name">,
 ): CandidateSessionPayload {
-  const { session, brief, agency, config } = ctx;
+  const { session, job, brief, agency, config } = ctx;
   const persona = agency.interviewer.persona_name;
   return {
     token: session.token,
@@ -165,6 +166,7 @@ export function candidatePayloadOf(
     },
     branding: agency.branding,
     ai_disclosure: renderDisclosure(config.ai_disclosure, persona),
+    recording_available: recordingAvailable(job),
     experience: { persona_name: persona, ...experience },
   };
 }
