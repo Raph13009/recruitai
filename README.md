@@ -18,7 +18,7 @@ Une version Next.js vit dans [`web/`](web) : site vitrine, comptes agence, poste
 cd web && npm install && npm run dev   # http://localhost:3000
 ```
 
-Le POC Python ci-dessous reste intact. Détails : [web/README.md](web/README.md) et [docs/V2-CLOUD.md](docs/V2-CLOUD.md).
+Le POC Python ci-dessous reste intact. Détails : [web/README.md](web/README.md) et [docs/V2-CLOUD.md](docs/V2-CLOUD.md). Vidéo, analyse et conservation : [docs/REPLAY.md](docs/REPLAY.md).
 
 ## Lab vocal Pipecat + instructions modulaires (`bot/`)
 
