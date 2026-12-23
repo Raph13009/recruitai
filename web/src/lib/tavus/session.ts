@@ -41,6 +41,8 @@ export async function createTavusInterviewSession(input: {
   faceCatalog?: TavusFaceCatalog;
   /** Dry-run: create ended conversation, no join / no spend. */
   testMode?: boolean;
+  /** Where Tavus sends the transcript after the call. */
+  callback?: { callback_url: string; callback_secret: string } | null;
 }): Promise<TavusLivePayload> {
   if (env.isProduction() && !env.tavusAllowProduction()) {
     throw new Error("Visio intégrée désactivée en production.");
@@ -96,6 +98,7 @@ Sans end_call, la visio reste ouverte : c'est une erreur. Ne repose aucune quest
     conversational_context: context.slice(0, CTX_LIMIT),
     custom_greeting: input.mode === "full" ? opening : undefined,
     test_mode: input.testMode === true,
+    ...input.callback,
     properties: {
       max_call_duration: TRIAL_MAX_SECONDS,
       participant_left_timeout: 30,

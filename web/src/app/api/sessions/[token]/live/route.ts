@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { fail, handleError, readJson } from "@/lib/api";
 import { getSessionContext, markStarted } from "@/lib/db";
-import { saveConsent } from "@/lib/db/replay";
+import { linkConversation, saveConsent } from "@/lib/db/replay";
 import { env } from "@/lib/env";
 import { createLiveToken } from "@/lib/gemini/token";
 import { plannedExperience } from "@/lib/interview/experience";
@@ -13,6 +13,7 @@ import { purgeSessionRecordings } from "@/lib/recording/lifecycle";
 import { CONSENT_TEXT_VERSION, currentAttempt } from "@/lib/recording/policy";
 import { isTavusQuotaError } from "@/lib/tavus/client";
 import { createTavusInterviewSession } from "@/lib/tavus/session";
+import { tavusCallback } from "@/lib/tavus/transcript";
 
 const MAX_RECONNECTS = 3;
 
@@ -78,6 +79,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
   let tavusFallbackNotice: string | null = null;
   if (wantVideo && runtime.useTavusFull && runtime.faceId) {
     try {
+      const callback = tavusCallback();
       const tavus = await createTavusInterviewSession({
         mode: "full",
         job: brief,
@@ -85,7 +87,14 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
         faceId: runtime.faceId,
         faceCatalog: "agency",
         resume: session.status === "in_progress" ? session.memory : undefined,
+        callback,
       });
+      if (callback) {
+        await linkConversation({
+          conversation_id: tavus.conversation_id, session_id: session.id, agency_id: session.agency_id,
+          attempt_number: currentAttempt(session), created_at: new Date().toISOString(),
+        }).catch((err) => console.error("[live] exact transcript will be missing", err));
+      }
       await markStarted(token, "avatar", "gemini");
       return Response.json({
         engine: "tavus_full",

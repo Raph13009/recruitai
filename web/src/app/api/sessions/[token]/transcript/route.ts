@@ -1,13 +1,15 @@
 import { z } from "zod";
 import { fail, readJson } from "@/lib/api";
 import { appendTranscript, getSessionByToken } from "@/lib/db";
+import { getConversation } from "@/lib/db/replay";
 
-// Text only. Audio and video are never sent to or stored by this app.
+// Text only: these turns never carry audio or video.
 const bodySchema = z.object({
   turns: z
     .array(z.object({ role: z.enum(["agent", "candidate"]), text: z.string().trim().min(1).max(2000) }))
     .min(1)
     .max(50),
+  conversation_id: z.string().max(200).optional(),
 });
 
 export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token]/transcript">) {
@@ -18,5 +20,11 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
 
   const body = await readJson(req, bodySchema);
   if ("error" in body) return body.error;
-  return Response.json({ ok: true, count: await appendTranscript(token, body.data.turns) });
+
+  const { turns, conversation_id } = body.data;
+  const found = conversation_id ? await getConversation(conversation_id) : null;
+  const link = found?.session_id === session.id ? found : null;
+  // The exact transcript already holds this turn.
+  if (link?.transcript_received_at) return Response.json({ ok: true, count: 0 });
+  return Response.json({ ok: true, count: await appendTranscript(token, turns, link?.conversation_id) });
 }

@@ -377,9 +377,11 @@ export class TavusFullEngine implements InterviewEngine {
 
   private emitTurn(role: Role, text: string) {
     this.handlers.onTurn(role, text);
+    const conversationId = this.conversationId ?? undefined;
     this.saveQueue = this.saveQueue.then(() =>
       postJson(sessionApi(this.sessionToken, "transcript"), {
         turns: [{ role, text: text.slice(0, 2000) }],
+        conversation_id: conversationId,
       }).catch(() => undefined),
     );
   }

@@ -84,6 +84,8 @@ export const env = {
   tavusAllowProduction: () => flag("TAVUS_ALLOW_PRODUCTION", false),
   tavusFullPalId: () => read("TAVUS_FULL_PAL_ID"),
   tavusEchoPalId: () => read("TAVUS_ECHO_PAL_ID"),
+  /** Signs the transcript that Tavus sends back. Without it, times are approximate. */
+  tavusCallbackSecret: () => read("TAVUS_CALLBACK_SECRET"),
   /** Default stock face when lab cookie has none. */
   tavusDefaultFaceId: () => read("TAVUS_DEFAULT_FACE_ID") ?? "r4b03c679d42",
 
