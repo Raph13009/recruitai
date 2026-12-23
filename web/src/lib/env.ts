@@ -111,6 +111,8 @@ export const env = {
     if (!endpoint || !region || !bucket || !accessKeyId || !secretAccessKey) return undefined;
     return { endpoint, region, bucket, accessKeyId, secretAccessKey };
   },
+  /** Protects the daily cleanup route. Without it, the route answers 401. */
+  cronSecret: () => read("CRON_SECRET"),
 
   // --- Accounts ---
   sessionSecret: () => read("SESSION_SECRET"),

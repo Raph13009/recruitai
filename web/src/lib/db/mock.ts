@@ -586,6 +586,7 @@ async function deleteJobs(agencyId: string, jobIds: string[]): Promise<void> {
   store.jobs = store.jobs.filter((j) => !(j.agency_id === agencyId && drop.has(j.id)));
   store.interview_configs = store.interview_configs.filter((c) => !(c.agency_id === agencyId && drop.has(c.job_id)));
   store.sessions = store.sessions.filter((s) => !(s.agency_id === agencyId && drop.has(s.job_id)));
+  store.recordings = store.recordings.filter((r) => !(r.agency_id === agencyId && drop.has(r.job_id)));
   save();
 }
 

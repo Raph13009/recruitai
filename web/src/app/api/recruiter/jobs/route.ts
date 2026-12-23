@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { fail, readJson, recruiterOr401 } from "@/lib/api";
-import { listJobs, upsertJob } from "@/lib/db";
+import { canManageJobs } from "@/lib/auth/permissions";
+import { getJob, listJobs, upsertJob } from "@/lib/db";
 import { jobFactsSchema } from "@/lib/job";
 
 const bodySchema = z.object({
@@ -22,6 +23,12 @@ export async function POST(req: Request) {
   if ("error" in body) return body.error;
   // Creating new posts is disabled (bêta) — updates by id only.
   if (!body.data.id) return fail("La création de poste est désactivée.", 403);
+  if (body.data.status && !canManageJobs(auth.recruiter.role)) {
+    const existing = await getJob(auth.recruiter.agency.id, body.data.id);
+    if (existing && existing.status !== body.data.status) {
+      return fail("Seul un responsable peut changer le statut du poste.", 403);
+    }
+  }
   // The agency name on the sheet always comes from the account, never from the request.
   const facts = { ...body.data.facts, agency: auth.recruiter.agency.name };
   const job = await upsertJob(auth.recruiter.agency.id, { ...body.data, facts });

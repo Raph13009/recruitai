@@ -6,7 +6,7 @@ import * as mock from "@/lib/db/mock";
 import { databaseConfigured } from "@/lib/db/pg";
 import * as postgres from "@/lib/db/postgres-store";
 import * as remote from "@/lib/db/supabase-store";
-import type { CandidateSessionPayload } from "@/lib/db/types";
+import type { CandidateSessionPayload, Job } from "@/lib/db/types";
 import { env } from "@/lib/env";
 
 export {
@@ -56,8 +56,26 @@ export const ensureStarterJobs: StoreApi["ensureStarterJobs"] = (...a) => store(
 // Jobs
 export const listJobs: StoreApi["listJobs"] = (...a) => store().listJobs(...a);
 export const getJob: StoreApi["getJob"] = (...a) => store().getJob(...a);
-export const upsertJob: StoreApi["upsertJob"] = (...a) => store().upsertJob(...a);
-export const setJobStatus: StoreApi["setJobStatus"] = (...a) => store().setJobStatus(...a);
+
+/** The daily job deletes what is left if this fails, so it never blocks the caller. */
+async function deleteVideos(run: (l: typeof import("@/lib/recording/lifecycle")) => Promise<unknown>): Promise<void> {
+  try {
+    await run(await import("@/lib/recording/lifecycle"));
+  } catch (err) {
+    console.error("[recordings] deletion will be retried", err);
+  }
+}
+
+async function withoutVideosWhenClosed(job: Job | null): Promise<Job | null> {
+  if (job?.status === "closed") await deleteVideos((l) => l.purgeJobRecordings(job.agency_id, job.id));
+  return job;
+}
+
+/** Closing a job also deletes its videos. */
+export const upsertJob: StoreApi["upsertJob"] = async (...a) => withoutVideosWhenClosed(await store().upsertJob(...a));
+/** Closing a job also deletes its videos. */
+export const setJobStatus: StoreApi["setJobStatus"] = async (...a) =>
+  withoutVideosWhenClosed(await store().setJobStatus(...a));
 export const publicDemoJob: StoreApi["publicDemoJob"] = (...a) => store().publicDemoJob(...a);
 
 // Interviews, recruiter side
@@ -69,7 +87,12 @@ export const createPublicDemoSession: StoreApi["createPublicDemoSession"] = asyn
 export const listSessions: StoreApi["listSessions"] = (...a) => store().listSessions(...a);
 export const getSession: StoreApi["getSession"] = (...a) => store().getSession(...a);
 export const updateSessionReview: StoreApi["updateSessionReview"] = (...a) => store().updateSessionReview(...a);
-export const deleteSession: StoreApi["deleteSession"] = (...a) => store().deleteSession(...a);
+/** Deletes an interview with its transcript, reports and videos. */
+export const deleteSession: StoreApi["deleteSession"] = async (agencyId, id) => {
+  if (!(await getSession(agencyId, id))) return false;
+  await deleteVideos((l) => l.purgeSessionRecordings(id, "session_deleted"));
+  return store().deleteSession(agencyId, id);
+};
 export const getTranscript: StoreApi["getTranscript"] = (...a) => store().getTranscript(...a);
 export const getReport: StoreApi["getReport"] = (...a) => store().getReport(...a);
 export const listReports: StoreApi["listReports"] = (...a) => store().listReports(...a);

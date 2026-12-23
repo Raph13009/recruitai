@@ -9,6 +9,7 @@ import { resolveAgencyVisioRuntime } from "@/lib/interview/runtime";
 import { voiceGender } from "@/lib/interview/voices";
 import { createOpenAiRealtimeSession } from "@/lib/openai/realtime-session";
 import { getPromptPack } from "@/lib/prompt-packs/registry";
+import { purgeSessionRecordings } from "@/lib/recording/lifecycle";
 import { CONSENT_TEXT_VERSION, currentAttempt } from "@/lib/recording/policy";
 import { isTavusQuotaError } from "@/lib/tavus/client";
 import { createTavusInterviewSession } from "@/lib/tavus/session";
@@ -54,6 +55,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
       session_id: session.id, agency_id: session.agency_id, attempt_number: currentAttempt(session),
       ...body.data.recording, text_version: CONSENT_TEXT_VERSION, decided_at: new Date().toISOString(),
     }).catch((err) => console.error("[live] recording choice not stored", err));
+    if (!body.data.recording.accepted) {
+      await purgeSessionRecordings(session.id, "manual", currentAttempt(session))
+        .catch((err) => console.error("[live] earlier parts not deleted", err));
+    }
   }
 
   const interviewer = agency.interviewer;
