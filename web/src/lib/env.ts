@@ -100,6 +100,18 @@ export const env = {
   /** Public app origin for absolute branding URLs (e.g. https://siveva.com). */
   publicAppUrl: () => read("PUBLIC_APP_URL", "NEXT_PUBLIC_APP_URL"),
 
+  // --- Interview videos (any S3-compatible provider) ---
+  /** Undefined unless every setting is present: the app then offers no recording in production. */
+  replayStorage: () => {
+    const endpoint = read("REPLAY_S3_ENDPOINT");
+    const region = read("REPLAY_S3_REGION");
+    const bucket = read("REPLAY_S3_BUCKET");
+    const accessKeyId = read("REPLAY_S3_ACCESS_KEY_ID");
+    const secretAccessKey = read("REPLAY_S3_SECRET_ACCESS_KEY");
+    if (!endpoint || !region || !bucket || !accessKeyId || !secretAccessKey) return undefined;
+    return { endpoint, region, bucket, accessKeyId, secretAccessKey };
+  },
+
   // --- Accounts ---
   sessionSecret: () => read("SESSION_SECRET"),
   /** One-click sign-in to the seeded demo agency. Off in production unless asked for. */
