@@ -10,7 +10,7 @@ import { supabaseAdmin, supabaseAuthClient } from "@/lib/db/client";
 import { agencyAdminId, canSetRecruiterRole, withRole } from "@/lib/auth/permissions";
 import {
   DEMO_ACCOUNT, DEMO_IDS, defaultInterviewer, jobBrief, normalizeAgency, normalizeSession,
-  type SessionContext,
+  withTiming, type SessionContext,
 } from "@/lib/db/helpers";
 import type {
   Agency, AgencyBranding, AgencyInvite, DraftJobAdminRow, EndReason, InterviewConfig, InterviewEngineKind,
@@ -671,14 +671,14 @@ export async function getTranscript(sessionId: string, attemptNumber?: number): 
   } else {
     q = q.order("attempt_number", { ascending: true }).order("seq", { ascending: true });
   }
-  return check(await q) as TranscriptTurn[];
+  return (check(await q) as TranscriptTurn[]).map(withTiming);
 }
 
 export async function listReports(sessionId: string): Promise<Report[]> {
   const rows = check(
     await sb().from("reports").select("*").eq("session_id", sessionId).order("attempt_number", { ascending: true }),
   ) as Report[];
-  return rows.map((r) => ({ ...r, attempt_number: r.attempt_number ?? 1 }));
+  return rows.map((r) => ({ ...r, attempt_number: r.attempt_number ?? 1, analysis: r.analysis ?? null }));
 }
 
 export async function getReport(sessionId: string, attemptNumber?: number): Promise<Report | null> {
@@ -686,7 +686,7 @@ export async function getReport(sessionId: string, attemptNumber?: number): Prom
     const row = check(
       await sb().from("reports").select("*").eq("session_id", sessionId).eq("attempt_number", attemptNumber).maybeSingle(),
     ) as Report | null;
-    return row ? { ...row, attempt_number: row.attempt_number ?? attemptNumber } : null;
+    return row ? { ...row, attempt_number: row.attempt_number ?? attemptNumber, analysis: row.analysis ?? null } : null;
   }
   const rows = await listReports(sessionId);
   return rows.at(-1) ?? null;
@@ -745,7 +745,11 @@ export async function recordFact(token: string, input: FactInput): Promise<Candi
   return memory;
 }
 
-export async function appendTranscript(token: string, turns: { role: TranscriptRole; text: string }[]): Promise<number> {
+export async function appendTranscript(
+  token: string,
+  turns: { role: TranscriptRole; text: string }[],
+  conversationId?: string,
+): Promise<number> {
   const session = await getSessionByToken(token);
   if (!session) return 0;
   const attemptNumber = Math.min(session.max_attempts, Math.max(1, session.attempts_used + 1));
@@ -758,7 +762,7 @@ export async function appendTranscript(token: string, turns: { role: TranscriptR
       .eq("attempt_number", attemptNumber);
     if (error) throw new Error(error.message);
     let seq = count ?? 0;
-    const rows: TranscriptTurn[] = turns.map((turn) => ({
+    const rows = turns.map((turn) => ({
       id: randomUUID(),
       session_id: session.id,
       agency_id: session.agency_id,
@@ -767,6 +771,7 @@ export async function appendTranscript(token: string, turns: { role: TranscriptR
       role: turn.role,
       text: turn.text,
       created_at: now(),
+      ...(conversationId ? { conversation_id: conversationId } : {}),
     }));
     if (!rows.length) return seq;
     const inserted = await sb().from("transcripts").insert(rows);
@@ -814,7 +819,7 @@ export async function completeSession(token: string, reason: EndReason, usedMode
   if (fromTranscript) {
     await patchSession(session.id, { memory });
   }
-  const report: Report = {
+  const report: Omit<Report, "analysis"> = {
     id: randomUUID(),
     session_id: closed.id,
     agency_id: closed.agency_id,

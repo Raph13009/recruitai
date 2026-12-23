@@ -1,6 +1,7 @@
 // Pure helpers shared by both stores (local demo store and Supabase). No I/O here.
 import type {
   Agency, AgencyBranding, CandidateSessionPayload, InterviewConfig, InterviewSession, InterviewerSettings, Job,
+  TranscriptTurn,
 } from "@/lib/db/types";
 import { withBranding } from "@/lib/branding";
 import { env } from "@/lib/env";
@@ -91,6 +92,11 @@ export function normalizeSession(row: InterviewSession): InterviewSession {
     next_action: row.next_action ?? null,
   };
 }
+
+export const UNTIMED = { started_at: null, duration_seconds: null, conversation_id: null };
+
+/** Turns written before exact times existed get neutral values. */
+export const withTiming = (row: TranscriptTurn): TranscriptTurn => ({ ...UNTIMED, ...row });
 
 /** Defaults for new interview rows (recruiter review fields). */
 export const SESSION_REVIEW_DEFAULTS = {

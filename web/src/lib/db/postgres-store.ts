@@ -7,7 +7,7 @@ import { agencyAdminId, canSetRecruiterRole, withRole } from "@/lib/auth/permiss
 import { defaultBranding } from "@/lib/branding";
 import {
   DEMO_ACCOUNT, DEMO_IDS, defaultInterviewer, jobBrief, normalizeAgency, normalizeSession,
-  type SessionContext,
+  withTiming, type SessionContext,
 } from "@/lib/db/helpers";
 import { query, withTransaction } from "@/lib/db/pg";
 import type {
@@ -560,13 +560,13 @@ export async function getTranscript(sessionId: string, attemptNumber?: number): 
       `select * from transcripts where session_id = $1 and attempt_number = $2 order by seq asc`,
       [sessionId, attemptNumber],
     );
-    return rows;
+    return rows.map(withTiming);
   }
   const { rows } = await query<TranscriptTurn>(
     `select * from transcripts where session_id = $1 order by attempt_number asc, seq asc`,
     [sessionId],
   );
-  return rows;
+  return rows.map(withTiming);
 }
 
 export async function listReports(sessionId: string): Promise<Report[]> {
@@ -574,7 +574,7 @@ export async function listReports(sessionId: string): Promise<Report[]> {
     `select * from reports where session_id = $1 order by attempt_number asc`,
     [sessionId],
   );
-  return rows.map((r) => ({ ...r, attempt_number: r.attempt_number ?? 1 }));
+  return rows.map((r) => ({ ...r, attempt_number: r.attempt_number ?? 1, analysis: r.analysis ?? null }));
 }
 
 export async function getReport(sessionId: string, attemptNumber?: number): Promise<Report | null> {
@@ -584,7 +584,7 @@ export async function getReport(sessionId: string, attemptNumber?: number): Prom
       [sessionId, attemptNumber],
     );
     const row = rows[0];
-    return row ? { ...row, attempt_number: row.attempt_number ?? attemptNumber } : null;
+    return row ? { ...row, attempt_number: row.attempt_number ?? attemptNumber, analysis: row.analysis ?? null } : null;
   }
   const rows = await listReports(sessionId);
   return rows.at(-1) ?? null;
@@ -657,7 +657,11 @@ export async function recordFact(token: string, input: FactInput): Promise<Candi
   return memory;
 }
 
-export async function appendTranscript(token: string, turns: { role: TranscriptRole; text: string }[]): Promise<number> {
+export async function appendTranscript(
+  token: string,
+  turns: { role: TranscriptRole; text: string }[],
+  conversationId?: string,
+): Promise<number> {
   const session = await getSessionByToken(token);
   if (!session) return 0;
   const attemptNumber = Math.min(session.max_attempts, Math.max(1, session.attempts_used + 1));
@@ -667,7 +671,7 @@ export async function appendTranscript(token: string, turns: { role: TranscriptR
       [session.id, attemptNumber],
     );
     let seq = Number(countRows[0]?.n ?? 0);
-    const rows: TranscriptTurn[] = turns.map((turn) => ({
+    const rows = turns.map((turn) => ({
       id: randomUUID(),
       session_id: session.id,
       agency_id: session.agency_id,
@@ -681,9 +685,9 @@ export async function appendTranscript(token: string, turns: { role: TranscriptR
     try {
       for (const row of rows) {
         await query(
-          `insert into transcripts (id, session_id, agency_id, attempt_number, seq, role, text, created_at)
-           values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          [row.id, row.session_id, row.agency_id, row.attempt_number, row.seq, row.role, row.text, row.created_at],
+          `insert into transcripts (id, session_id, agency_id, attempt_number, seq, role, text, created_at, conversation_id)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [row.id, row.session_id, row.agency_id, row.attempt_number, row.seq, row.role, row.text, row.created_at, conversationId ?? null],
         );
       }
       return seq;
@@ -730,7 +734,7 @@ export async function completeSession(token: string, reason: EndReason, usedMode
   if (fromTranscript) {
     await patchSession(session.id, { memory });
   }
-  const report: Report = {
+  const report: Omit<Report, "analysis"> = {
     id: randomUUID(),
     session_id: closed.id,
     agency_id: closed.agency_id,

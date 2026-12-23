@@ -51,14 +51,17 @@ describe("JSON export", () => {
     created_at: T0, started_at: T0, completed_at: T0,
   };
   const report: Report = {
-    id: "r1", session_id: "s1", agency_id: "a1", attempt_number: 1, created_at: T0,
+    id: "r1", session_id: "s1", agency_id: "a1", attempt_number: 1, created_at: T0, analysis: null,
     content: buildReport({
       sessionId: "s1", candidateLabel: session.candidate_label, isSynthetic: false, mode: "audio", engine: "gemini",
       endReason: "completed", durationSeconds: 300, job, memory: emptyMemory(), transcriptTurns: 1, now: new Date(T0),
     }),
   };
   const transcript: TranscriptTurn[] = [
-    { id: "t1", session_id: "s1", agency_id: "a1", attempt_number: 1, seq: 1, role: "agent", text: "Bonjour", created_at: T0 },
+    {
+      id: "t1", session_id: "s1", agency_id: "a1", attempt_number: 1, seq: 1, role: "agent", text: "Bonjour",
+      created_at: T0, started_at: null, duration_seconds: null, conversation_id: null,
+    },
   ];
 
   it("gives the candidate their conversation without the agency's internal label", () => {

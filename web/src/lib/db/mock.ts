@@ -12,15 +12,16 @@ import { dataFile } from "@/lib/data-dir";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { defaultBranding } from "@/lib/branding";
 import {
-  DEMO_ACCOUNT, DEMO_IDS, defaultInterviewer, durationSeconds, jobBrief, normalizeAgency, normalizeSession,
-  type SessionContext,
+  DEMO_ACCOUNT, DEMO_IDS, UNTIMED, defaultInterviewer, durationSeconds, jobBrief, normalizeAgency, normalizeSession,
+  withTiming, type SessionContext,
 } from "@/lib/db/helpers";
 import { readDurableBag, writeDurableBag } from "@/lib/db/persist";
 import { agencyAdminId, canSetRecruiterRole, withRole } from "@/lib/auth/permissions";
 import type {
   Agency, AgencyBranding, AgencyInvite, DraftJobAdminRow, EndReason, InterviewConfig, InterviewEngineKind,
-  InterviewMode, InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter, RecruiterRole, Report,
-  SupportTicket, SupportTicketAdminRow, SupportTicketCategory, TranscriptRole, TranscriptTurn,
+  InterviewMode, InterviewRecording, InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter,
+  RecruiterRole, RecordingConsent, Report, SupportTicket, SupportTicketAdminRow, SupportTicketCategory,
+  TavusConversationLink, TranscriptRole, TranscriptTurn,
   UpdateRecruiterRoleResult,
 } from "@/lib/db/types";
 import { env } from "@/lib/env";
@@ -50,6 +51,9 @@ interface Store {
   sessions: InterviewSession[];
   transcripts: TranscriptTurn[];
   reports: Report[];
+  recordings: InterviewRecording[];
+  recording_consents: RecordingConsent[];
+  tavus_conversations: TavusConversationLink[];
 }
 
 const storeFile = () => dataFile("store.json");
@@ -92,6 +96,10 @@ function load(): Store | null {
   // Older persisted files predate team invites / support tickets.
   if (!Array.isArray(store.agency_invites)) store.agency_invites = [];
   if (!Array.isArray(store.support_tickets)) store.support_tickets = [];
+  // Older persisted files predate the interview replay.
+  store.recordings ??= [];
+  store.recording_consents ??= [];
+  store.tavus_conversations ??= [];
   return store;
   } catch {
     return null;
@@ -113,6 +121,8 @@ function save() {
     state.memoryOnly = true;
   }
 }
+
+export { db as mockDb, save as saveMockDb };
 
 /** The live store. Reloads when the file changed underneath (another dev process) or was deleted (reset). */
 function db(): Store {
@@ -163,6 +173,7 @@ function seed(): Store {
     support_tickets: [],
     agencies: [agency], recruiters: [recruiter], jobs: [job], interview_configs: [config],
     sessions: [], transcripts: [], reports: [],
+    recordings: [], recording_consents: [], tavus_conversations: [],
   };
   seedSyntheticCandidates(store, job, config);
   return store;
@@ -252,6 +263,7 @@ function seedSyntheticCandidates(store: Store, job: Job, config: InterviewConfig
         role,
         text,
         created_at: started,
+        ...UNTIMED,
       }),
     );
     store.reports.push({
@@ -260,6 +272,7 @@ function seedSyntheticCandidates(store: Store, job: Job, config: InterviewConfig
       agency_id: session.agency_id,
       attempt_number: 1,
       created_at: completed,
+      analysis: null,
       content: buildReport({
         sessionId: session.id, candidateLabel: session.candidate_label, isSynthetic: true, mode: session.mode,
         engine: session.engine, endReason: session.end_reason, durationSeconds: person.minutes * 60,
@@ -799,6 +812,9 @@ export async function deleteSession(agencyId: string, id: string): Promise<boole
   store.sessions.splice(index, 1);
   store.transcripts = store.transcripts.filter((t) => t.session_id !== id);
   store.reports = store.reports.filter((r) => r.session_id !== id);
+  store.recordings = store.recordings.filter((r) => r.session_id !== id);
+  store.recording_consents = store.recording_consents.filter((c) => c.session_id !== id);
+  store.tavus_conversations = store.tavus_conversations.filter((c) => c.session_id !== id);
   save();
   return true;
 }
@@ -808,6 +824,7 @@ export async function getTranscript(sessionId: string, attemptNumber?: number): 
     db()
       .transcripts
       .filter((t) => t.session_id === sessionId && (attemptNumber == null || (t.attempt_number ?? 1) === attemptNumber))
+      .map(withTiming)
       .sort((a, b) => (a.attempt_number ?? 1) - (b.attempt_number ?? 1) || a.seq - b.seq),
   );
 }
@@ -817,7 +834,7 @@ export async function listReports(sessionId: string): Promise<Report[]> {
     db()
       .reports
       .filter((r) => r.session_id === sessionId)
-      .map((r) => ({ ...r, attempt_number: r.attempt_number ?? 1 }))
+      .map((r) => ({ ...r, attempt_number: r.attempt_number ?? 1, analysis: r.analysis ?? null }))
       .sort((a, b) => a.attempt_number - b.attempt_number),
   );
 }
@@ -924,7 +941,11 @@ export async function recordFact(token: string, input: FactInput): Promise<Candi
   return clone(session.memory);
 }
 
-export async function appendTranscript(token: string, turns: { role: TranscriptRole; text: string }[]): Promise<number> {
+export async function appendTranscript(
+  token: string,
+  turns: { role: TranscriptRole; text: string }[],
+  conversationId?: string,
+): Promise<number> {
   const store = db();
   const session = await liveSession(token);
   if (!session) return 0;
@@ -942,6 +963,8 @@ export async function appendTranscript(token: string, turns: { role: TranscriptR
       role: turn.role,
       text: turn.text,
       created_at: now(),
+      ...UNTIMED,
+      conversation_id: conversationId ?? null,
     });
   }
   save();
@@ -990,6 +1013,7 @@ export async function completeSession(token: string, reason: EndReason, usedMode
     attempt_number: attemptNumber,
     created_at: now(),
     content,
+    analysis: null,
   };
   store.reports.push(report);
   save();

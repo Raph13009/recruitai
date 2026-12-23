@@ -1,6 +1,7 @@
 // Row types matching supabase/migrations/*.sql (shared by the local demo store and the Supabase store).
 import type { JobFacts } from "@/lib/job";
 import type { CandidateMemory } from "@/lib/interview/memory";
+import type { InterviewAnalysis } from "@/lib/interview/analysis";
 import type { InterviewReport } from "@/lib/interview/report";
 import type { RecruiterSessionStatus, SessionNextAction } from "@/lib/db/session-review";
 
@@ -173,6 +174,11 @@ export interface TranscriptTurn {
   role: TranscriptRole;
   text: string; // text only, never audio
   created_at: Timestamp;
+  /** Exact start of the turn, when the video service provided it. */
+  started_at: Timestamp | null;
+  duration_seconds: number | null;
+  /** Tavus conversation the turn belongs to (null for the audio engines). */
+  conversation_id: string | null;
 }
 
 export interface Report {
@@ -182,7 +188,53 @@ export interface Report {
   /** Which try on this invitation link (1–5). */
   attempt_number: number;
   content: InterviewReport; // jsonb
+  /** Evidence extracted from the transcript. null until the analysis has run. */
+  analysis: InterviewAnalysis | null; // jsonb
   created_at: Timestamp;
+}
+
+export type RecordingStatus = "recording" | "processing" | "ready" | "failed" | "deleting" | "deleted";
+export type DeletionReason = "expired" | "job_closed" | "manual" | "session_deleted";
+export type RecordingMime = "video/mp4" | "video/webm";
+
+/** One recorded part of an interview attempt. A reconnection creates another part. */
+export interface InterviewRecording {
+  id: Uuid;
+  agency_id: Uuid;
+  session_id: Uuid;
+  job_id: Uuid;
+  attempt_number: number;
+  part: number;
+  status: RecordingStatus;
+  mime_type: RecordingMime;
+  incomplete: boolean;
+  size_bytes: number | null;
+  duration_seconds: number | null;
+  started_at: Timestamp | null;
+  created_at: Timestamp;
+  expires_at: Timestamp;
+  deleted_at: Timestamp | null;
+  deletion_reason: DeletionReason | null;
+}
+
+/** The candidate's answer to the recording question, for one attempt. */
+export interface RecordingConsent {
+  session_id: Uuid;
+  agency_id: Uuid;
+  attempt_number: number;
+  accepted: boolean;
+  camera: boolean;
+  text_version: string;
+  decided_at: Timestamp;
+}
+
+export interface TavusConversationLink {
+  conversation_id: string;
+  session_id: Uuid;
+  agency_id: Uuid;
+  attempt_number: number;
+  created_at: Timestamp;
+  transcript_received_at: Timestamp | null;
 }
 
 /** What the public candidate page is allowed to see. */

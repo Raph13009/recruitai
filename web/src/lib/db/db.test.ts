@@ -38,6 +38,7 @@ const turns = (n: number): TranscriptTurn[] =>
     role: i % 2 ? "candidate" : "agent",
     // Random text, so compression cannot shrink it to nothing.
     text: `Tour ${i} : ${randomBytes(60).toString("base64")}`, created_at: T0,
+    started_at: null, duration_seconds: null, conversation_id: null,
   }));
 
 describe("candidate cookie (serverless fallback)", () => {

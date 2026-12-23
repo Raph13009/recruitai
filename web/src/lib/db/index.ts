@@ -13,7 +13,7 @@ export {
   DEMO_ACCOUNT, DEMO_IDS, defaultInterviewer, durationSeconds, jobBrief, type SessionContext,
 } from "@/lib/db/helpers";
 
-type StoreApi = typeof mock;
+type StoreApi = Omit<typeof mock, "mockDb" | "saveMockDb">;
 const remoteStore: StoreApi = remote;
 const postgresStore: StoreApi = postgres;
 
