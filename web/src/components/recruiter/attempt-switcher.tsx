@@ -2,12 +2,14 @@
 
 import { RadioIcon } from "lucide-react";
 import type { AttemptPane } from "@/components/recruiter/attempt-panes";
-import { ReportView, TranscriptView } from "@/components/recruiter/report-view";
+import { AttemptReview } from "@/components/recruiter/attempt-review";
+import { TranscriptView } from "@/components/recruiter/report-view";
 import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type Props = {
+  sessionId: string;
   attempts: AttemptPane[];
   persona: string;
   /** Default tab: latest attempt that has a report, else the last slot. */
@@ -15,10 +17,10 @@ type Props = {
   inProgress?: boolean;
 };
 
-export function AttemptSwitcher({ attempts, persona, defaultAttempt, inProgress }: Props) {
+export function AttemptSwitcher({ sessionId, attempts, persona, defaultAttempt, inProgress }: Props) {
   if (attempts.length <= 1) {
     const only = attempts[0];
-    return <AttemptBody pane={only} persona={persona} inProgress={inProgress} />;
+    return <AttemptBody sessionId={sessionId} pane={only} persona={persona} inProgress={inProgress} />;
   }
 
   return (
@@ -32,7 +34,12 @@ export function AttemptSwitcher({ attempts, persona, defaultAttempt, inProgress 
       </TabsList>
       {attempts.map((pane) => (
         <TabsContent key={pane.attempt} value={String(pane.attempt)}>
-          <AttemptBody pane={pane} persona={persona} inProgress={inProgress && pane.attempt === defaultAttempt} />
+          <AttemptBody
+            sessionId={sessionId}
+            pane={pane}
+            persona={persona}
+            inProgress={inProgress && pane.attempt === defaultAttempt}
+          />
         </TabsContent>
       ))}
     </Tabs>
@@ -40,22 +47,19 @@ export function AttemptSwitcher({ attempts, persona, defaultAttempt, inProgress 
 }
 
 function AttemptBody({
+  sessionId,
   pane,
   persona,
   inProgress,
 }: {
+  sessionId: string;
   pane: AttemptPane | undefined;
   persona: string;
   inProgress?: boolean;
 }) {
   if (!pane) return null;
   if (pane.report) {
-    return (
-      <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
-        <ReportView report={pane.report} />
-        <TranscriptView turns={pane.transcript} persona={persona} />
-      </div>
-    );
+    return <AttemptReview sessionId={sessionId} pane={pane} report={pane.report} persona={persona} />;
   }
   if (inProgress || pane.transcript.length > 0) {
     return (

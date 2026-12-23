@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import { EMPTY_FORM } from "@/app/actions/form-state";
 import { saveJob } from "@/app/actions/jobs";
+import { CloseJobDialog } from "@/components/recruiter/close-job-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -43,18 +44,31 @@ function initialValues(job?: Job): Record<string, string> {
   };
 }
 
-export function JobForm({ job }: { job?: Job }) {
+/** `videos` is how many videos a closing deletes. */
+export function JobForm({ job, videos = 0 }: { job?: Job; videos?: number }) {
   const [state, action, pending] = useActionState(saveJob, EMPTY_FORM);
   const values = state.values ?? initialValues(job);
   const errors = state.fieldErrors ?? {};
   const [startMode, setStartMode] = useState(values.start_mode || "next_monday");
+  const form = useRef<HTMLFormElement>(null);
+  const closingConfirmed = useRef(false);
+  const [askClosing, setAskClosing] = useState(false);
   // Re-mount the fields when a submission returns, so they show what was sent.
   const formKey = JSON.stringify(state.values ?? job?.id ?? "new");
+
+  const askBeforeClosing = (event: React.FormEvent<HTMLFormElement>) => {
+    const closes = job?.status !== "closed" && new FormData(event.currentTarget).get("status") === "closed";
+    if (closes && videos > 0 && !closingConfirmed.current) {
+      event.preventDefault();
+      setAskClosing(true);
+    }
+    closingConfirmed.current = false;
+  };
 
   const invalid = (name: string) => Boolean(errors[name]);
 
   return (
-    <form action={action} key={formKey} className="space-y-6">
+    <form ref={form} action={action} onSubmit={askBeforeClosing} key={formKey} className="space-y-6">
       {job && <input type="hidden" name="id" value={job.id} />}
 
       <Card>
@@ -177,6 +191,15 @@ export function JobForm({ job }: { job?: Job }) {
           <Link href={job ? `/recruiter/jobs/${job.id}` : "/recruiter/jobs"}>Annuler</Link>
         </Button>
       </div>
+      <CloseJobDialog
+        videos={videos}
+        open={askClosing}
+        onOpenChange={setAskClosing}
+        onConfirm={() => {
+          closingConfirmed.current = true;
+          form.current?.requestSubmit();
+        }}
+      />
     </form>
   );
 }

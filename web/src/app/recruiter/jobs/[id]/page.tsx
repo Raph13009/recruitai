@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { LockIcon, MessagesSquareIcon, UnlockIcon } from "lucide-react";
 import { changeJobStatus } from "@/app/actions/jobs";
+import { CloseJobButton } from "@/components/recruiter/close-job-button";
 import { InviteCandidate } from "@/components/recruiter/invite-candidate";
 import { JobInterviewContentButton } from "@/components/recruiter/job-interview-content";
 import { JobTitleInline } from "@/components/recruiter/job-title-inline";
@@ -21,6 +22,7 @@ import { formatJobSalary } from "@/lib/format";
 import { DEFAULT_PERSONA } from "@/lib/interview/prompt";
 import { loadPackSectionSnapshots } from "@/lib/prompt-packs/assemble";
 import { getPromptPack } from "@/lib/prompt-packs/registry";
+import { countJobVideos } from "@/lib/recording/lifecycle";
 
 export const metadata = { title: "Poste" };
 
@@ -39,10 +41,11 @@ export default function JobPage({ params }: PageProps<"/recruiter/jobs/[id]">) {
 
 async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "params">) {
   const [{ id }, recruiter] = await Promise.all([params, requireRecruiter()]);
-  const [job, agency, sessions] = await Promise.all([
+  const [job, agency, sessions, videos] = await Promise.all([
     getJob(recruiter.agency.id, id),
     getAgency(recruiter.agency.id),
     listSessions(recruiter.agency.id, { jobId: id }),
+    countJobVideos(recruiter.agency.id, id),
   ]);
   if (!job) notFound();
   const brief = jobBrief(job);
@@ -84,13 +87,14 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
           </span>
         }
         actions={
-          manageJobs && !draft ? (
+          manageJobs && open ? (
+            <CloseJobButton jobId={job.id} videos={videos} />
+          ) : manageJobs && !draft ? (
             <form action={changeJobStatus}>
               <input type="hidden" name="id" value={job.id} />
-              <input type="hidden" name="status" value={open ? "closed" : "open"} />
-              <Button type="submit" variant={open ? "outline" : "default"}>
-                {open ? <LockIcon /> : <UnlockIcon />}
-                {open ? "Fermer le poste" : "Ouvrir le poste"}
+              <input type="hidden" name="status" value="open" />
+              <Button type="submit">
+                <UnlockIcon /> Ouvrir le poste
               </Button>
             </form>
           ) : manageJobs && draft && platformAdmin ? (

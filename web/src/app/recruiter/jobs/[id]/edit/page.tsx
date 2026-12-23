@@ -4,6 +4,7 @@ import { JobForm } from "@/components/recruiter/job-form";
 import { PageBody, PageHeader, PageIntro, PageSkeleton } from "@/components/recruiter/page-header";
 import { requireOwner } from "@/lib/auth/dal";
 import { getJob } from "@/lib/db";
+import { countJobVideos } from "@/lib/recording/lifecycle";
 
 export const metadata = { title: "Modifier le poste" };
 
@@ -28,7 +29,10 @@ function EditShell() {
 
 async function Edit({ params }: Pick<PageProps<"/recruiter/jobs/[id]/edit">, "params">) {
   const [{ id }, recruiter] = await Promise.all([params, requireOwner()]);
-  const job = await getJob(recruiter.agency.id, id);
+  const [job, videos] = await Promise.all([
+    getJob(recruiter.agency.id, id),
+    countJobVideos(recruiter.agency.id, id),
+  ]);
   if (!job) notFound();
   return (
     <>
@@ -41,7 +45,7 @@ async function Edit({ params }: Pick<PageProps<"/recruiter/jobs/[id]/edit">, "pa
       />
       <PageBody className="max-w-3xl">
         <PageIntro title={`Modifier : ${job.title}`} description="Les entretiens déjà passés gardent la fiche telle qu’elle était." />
-        <JobForm job={job} />
+        <JobForm job={job} videos={videos} />
       </PageBody>
     </>
   );

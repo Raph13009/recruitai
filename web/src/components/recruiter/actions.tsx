@@ -84,7 +84,7 @@ export function ExportSessionMenu({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** Deletes an interview with its transcript and report, after confirmation. */
+/** Deletes an interview with everything it holds, after confirmation. */
 export function DeleteSessionButton({ id, label }: { id: string; label: string }) {
   return (
     <AlertDialog>
@@ -97,7 +97,7 @@ export function DeleteSessionButton({ id, label }: { id: string; label: string }
         <AlertDialogHeader>
           <AlertDialogTitle>Supprimer l’entretien de {label} ?</AlertDialogTitle>
           <AlertDialogDescription>
-            La transcription et le compte rendu seront effacés définitivement. Le lien d’entretien ne fonctionnera plus.
+            La vidéo, la transcription, l’analyse et le compte rendu seront effacés définitivement. Le lien d’entretien ne fonctionnera plus.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -158,8 +158,12 @@ export async function saveJob(_previous: FormState, formData: FormData): Promise
     return { fieldErrors, values, error: "Certains champs sont à corriger." };
   }
 
+  const existing = await getJob(recruiter.agency.id, id);
+  if (!existing) return { error: "Ce poste est introuvable.", values };
   const data = parsed.data;
   const facts = jobFactsSchema.parse({
+    // The form does not show the key points and the prompt pack.
+    ...existing.facts,
     agency: recruiter.agency.name,
     job_title: data.job_title,
     location: data.location,

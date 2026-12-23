@@ -1,9 +1,11 @@
 import { AlertTriangleIcon, BanIcon, CircleDashedIcon } from "lucide-react";
+import { MomentButton } from "@/components/recruiter/analysis-view";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { TranscriptTurn } from "@/lib/db/types";
 import { formatEur } from "@/lib/format";
 import type { InterviewReport, ReportFact } from "@/lib/interview/report";
 import { formatFrDate, isIsoDate } from "@/lib/job";
+import type { Moment } from "@/lib/recording/moments";
 import { cn } from "@/lib/utils";
 
 const NOT_COLLECTED_LABELS: Record<string, string> = {
@@ -118,8 +120,18 @@ export function ReportView({ report }: { report: InterviewReport }) {
   );
 }
 
-/** The conversation, as text. Audio and video were never recorded. */
-export function TranscriptView({ turns, persona }: { turns: TranscriptTurn[]; persona: string }) {
+/** The conversation, as text. Each turn plays its moment when a video shows it. */
+export function TranscriptView({
+  turns,
+  persona,
+  momentOf,
+  onSeek,
+}: {
+  turns: TranscriptTurn[];
+  persona: string;
+  momentOf?: (turnId: string) => Moment | null;
+  onSeek?: (moment: Moment) => void;
+}) {
   return (
     <Card className="flex max-h-[min(70vh,40rem)] flex-col overflow-hidden lg:max-h-[calc(100vh-12rem)]">
       <CardHeader className="shrink-0">
@@ -133,8 +145,10 @@ export function TranscriptView({ turns, persona }: { turns: TranscriptTurn[]; pe
           <ol className="space-y-3">
             {turns.map((turn) => {
               const agent = turn.role === "agent";
+              const speaker = agent ? `${persona} · IA` : "Candidat";
+              const moment = momentOf?.(turn.id) ?? null;
               return (
-                <li key={turn.id} className={cn("flex", agent ? "justify-start" : "justify-end")}>
+                <li key={turn.id} className={cn("flex items-center gap-2", agent ? "justify-start" : "flex-row-reverse justify-start")}>
                   <div
                     className={cn(
                       "max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed",
@@ -142,10 +156,11 @@ export function TranscriptView({ turns, persona }: { turns: TranscriptTurn[]; pe
                     )}
                   >
                     <p className={cn("mb-0.5 text-[11px] font-semibold uppercase tracking-wider", agent ? "text-primary" : "text-primary-foreground/75")}>
-                      {agent ? `${persona} · IA` : "Candidat"}
+                      {speaker}
                     </p>
                     {turn.text}
                   </div>
+                  {moment && onSeek && <MomentButton label={speaker} moment={moment} onSeek={onSeek} />}
                 </li>
               );
             })}

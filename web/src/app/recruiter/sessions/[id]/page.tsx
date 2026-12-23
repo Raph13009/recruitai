@@ -23,6 +23,7 @@ import {
   getTranscript,
   listReports,
 } from "@/lib/db";
+import { listConsents, listRecordings } from "@/lib/db/replay";
 import { formatDateTime, formatDuration } from "@/lib/format";
 
 export const metadata = { title: "Compte rendu" };
@@ -56,11 +57,13 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
   await enrichSparseSessionReports(recruiter.agency.id, session.id).catch((err) => {
     console.error("[session] enrichSparseSessionReports failed", err);
   });
-  const [job, reports, transcript, agency] = await Promise.all([
+  const [job, reports, transcript, agency, recordings, consents] = await Promise.all([
     getJob(recruiter.agency.id, session.job_id),
     listReports(session.id),
     getTranscript(session.id),
     getAgency(recruiter.agency.id),
+    listRecordings({ sessionId: session.id }),
+    listConsents(session.id),
   ]);
   const persona = agency?.interviewer.persona_name ?? "Intervieweur";
   const duration = durationSeconds(session);
@@ -78,7 +81,9 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
     list.push(turn);
     transcriptsByAttempt.set(n, list);
   }
-  const panes = buildAttemptPanes(maxAttempts, reports, transcriptsByAttempt, attemptsUsed);
+  const panes = buildAttemptPanes({
+    maxAttempts, attemptsUsed, reports, transcriptsByAttempt, recordings, consents,
+  });
   const defaultAttempt =
     [...panes].reverse().find((p) => p.report)?.attempt
     ?? (attemptsUsed > 0 ? attemptsUsed : 1);
@@ -152,6 +157,7 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
 
       {hasAnyReport || session.status === "in_progress" || attemptsUsed > 0 ? (
         <AttemptSwitcher
+          sessionId={session.id}
           attempts={panes}
           persona={persona}
           defaultAttempt={defaultAttempt}
@@ -178,6 +184,7 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
         </Card>
       ) : (
         <AttemptSwitcher
+          sessionId={session.id}
           attempts={panes}
           persona={persona}
           defaultAttempt={defaultAttempt}
