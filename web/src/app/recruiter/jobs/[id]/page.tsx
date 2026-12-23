@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { LockIcon, MessagesSquareIcon, UnlockIcon } from "lucide-react";
@@ -94,7 +95,7 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
             </form>
           ) : manageJobs && draft && platformAdmin ? (
             <Button asChild>
-              <a href="/recruiter/jobs/admin">Valider dans l’admin</a>
+              <Link href="/recruiter/jobs/admin">Valider dans l’admin</Link>
             </Button>
           ) : undefined
         }

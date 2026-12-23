@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { CheckIcon, Loader2Icon, PencilIcon, XIcon } from "lucide-react";
-import { EMPTY_FORM } from "@/app/actions/form-state";
+import { EMPTY_FORM, type FormState } from "@/app/actions/form-state";
 import { saveJobTitle } from "@/app/actions/jobs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,17 +10,17 @@ import { Input } from "@/components/ui/input";
 /** Title in the page header: pencil → edit → save / cancel. */
 export function JobTitleInline({ jobId, title }: { jobId: string; title: string }) {
   const [editing, setEditing] = useState(false);
-  const [state, action, pending] = useActionState(saveJobTitle, EMPTY_FORM);
+  const [state, action, pending] = useActionState(async (previous: FormState, formData: FormData) => {
+    const next = await saveJobTitle(previous, formData);
+    if (next.ok) setEditing(false);
+    return next;
+  }, EMPTY_FORM);
   const inputRef = useRef<HTMLInputElement>(null);
   const display = state.values?.job_title ?? title;
 
   useEffect(() => {
     if (editing) inputRef.current?.focus();
   }, [editing]);
-
-  useEffect(() => {
-    if (state.ok) setEditing(false);
-  }, [state.ok, state.message]);
 
   if (!editing) {
     return (
