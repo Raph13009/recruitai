@@ -1,6 +1,8 @@
-import type { InterviewRecording, RecordingConsent, Report, TranscriptTurn } from "@/lib/db/types";
+import type { InterviewRecording, InterviewReview, RecordingConsent, Report, TranscriptTurn } from "@/lib/db/types";
 import { isStaleAnalysis, type InterviewAnalysis } from "@/lib/interview/analysis";
+import { isIncompleteInterview } from "@/lib/interview/incomplete";
 import type { InterviewReport } from "@/lib/interview/report";
+import { measureSpeech, type SpeechIndicators } from "@/lib/interview/speech";
 import { daysLeft, isPlayable, replayState, type ReplayState } from "@/lib/recording/moments";
 
 export type AttemptReplay = {
@@ -22,6 +24,11 @@ export type AttemptPane = {
   endedAt: string | null;
   /** Null when it is missing or belongs to turns that were replaced. */
   analysis: InterviewAnalysis | null;
+  /** The candidate left before saying enough: no analysis will come. */
+  incomplete: boolean;
+  speech: SpeechIndicators;
+  /** Levels and notes of the recruiters. */
+  review: InterviewReview | null;
   transcript: TranscriptTurn[];
   replay: AttemptReplay;
 };
@@ -45,21 +52,26 @@ export function buildAttemptPanes(input: {
   transcriptsByAttempt: Map<number, TranscriptTurn[]>;
   recordings: InterviewRecording[];
   consents: RecordingConsent[];
+  reviews: InterviewReview[];
   now?: Date;
 }): AttemptPane[] {
-  const { reports, transcriptsByAttempt, recordings, consents, now = new Date() } = input;
+  const { reports, transcriptsByAttempt, recordings, consents, reviews, now = new Date() } = input;
   const count = Math.max(input.maxAttempts, reports.length, input.attemptsUsed, 1);
   const byAttempt = new Map(reports.map((r) => [r.attempt_number ?? 1, r]));
   return Array.from({ length: count }, (_, i) => {
     const attempt = i + 1;
     const report = byAttempt.get(attempt) ?? null;
     const transcript = transcriptsByAttempt.get(attempt) ?? [];
-    const analysis = report?.analysis ?? null;
+    const saved = report?.analysis ?? null;
+    const analysis = saved && !isStaleAnalysis(saved, transcript) ? saved : null;
     return {
       attempt,
       report: report?.content ?? null,
       endedAt: report?.created_at ?? null,
-      analysis: analysis && !isStaleAnalysis(analysis, transcript) ? analysis : null,
+      analysis,
+      incomplete: Boolean(report && !analysis && isIncompleteInterview(report.content, transcript)),
+      speech: measureSpeech(transcript),
+      review: reviews.find((r) => r.attempt_number === attempt) ?? null,
       transcript,
       replay: attemptReplay(
         consents.find((c) => c.attempt_number === attempt) ?? null,

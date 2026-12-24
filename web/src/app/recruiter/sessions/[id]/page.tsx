@@ -23,7 +23,7 @@ import {
   getTranscript,
   listReports,
 } from "@/lib/db";
-import { listConsents, listRecordings } from "@/lib/db/replay";
+import { listConsents, listRecordings, listReviews } from "@/lib/db/replay";
 import { formatDateTime, formatDuration } from "@/lib/format";
 
 export const metadata = { title: "Compte rendu" };
@@ -57,13 +57,14 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
   await enrichSparseSessionReports(recruiter.agency.id, session.id).catch((err) => {
     console.error("[session] enrichSparseSessionReports failed", err);
   });
-  const [job, reports, transcript, agency, recordings, consents] = await Promise.all([
+  const [job, reports, transcript, agency, recordings, consents, reviews] = await Promise.all([
     getJob(recruiter.agency.id, session.job_id),
     listReports(session.id),
     getTranscript(session.id),
     getAgency(recruiter.agency.id),
     listRecordings({ sessionId: session.id }),
     listConsents(session.id),
+    listReviews(session.id),
   ]);
   const persona = agency?.interviewer.persona_name ?? "Intervieweur";
   const duration = durationSeconds(session);
@@ -82,12 +83,13 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
     transcriptsByAttempt.set(n, list);
   }
   const panes = buildAttemptPanes({
-    maxAttempts, attemptsUsed, reports, transcriptsByAttempt, recordings, consents,
+    maxAttempts, attemptsUsed, reports, transcriptsByAttempt, recordings, consents, reviews,
   });
   const defaultAttempt =
     [...panes].reverse().find((p) => p.report)?.attempt
     ?? (attemptsUsed > 0 ? attemptsUsed : 1);
   const hasAnyReport = reports.length > 0;
+  const contact = { id: session.id, jobId: session.job_id, candidateEmail: session.candidate_email };
 
   const meta = [
     job && (
@@ -157,7 +159,7 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
 
       {hasAnyReport || session.status === "in_progress" || attemptsUsed > 0 ? (
         <AttemptSwitcher
-          sessionId={session.id}
+          session={contact}
           attempts={panes}
           persona={persona}
           defaultAttempt={defaultAttempt}
@@ -184,7 +186,7 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
         </Card>
       ) : (
         <AttemptSwitcher
-          sessionId={session.id}
+          session={contact}
           attempts={panes}
           persona={persona}
           defaultAttempt={defaultAttempt}

@@ -6,7 +6,7 @@ import { postgresReplay } from "@/lib/db/replay/postgres";
 import { supabaseReplay } from "@/lib/db/replay/supabase";
 import type { ReplayStore } from "@/lib/db/replay/types";
 
-export type { RecordingFilter, ReplayStore } from "@/lib/db/replay/types";
+export type { RecordingFilter, ReplayStore, ReviewedAttempt } from "@/lib/db/replay/types";
 
 const store = (): ReplayStore => {
   if (usingPostgres()) return postgresReplay;
@@ -28,3 +28,6 @@ export const markTranscriptReceived: ReplayStore["markTranscriptReceived"] = (..
   store().markTranscriptReceived(...a);
 export const replaceAttemptTurns: ReplayStore["replaceAttemptTurns"] = (...a) => store().replaceAttemptTurns(...a);
 export const updateReport: ReplayStore["updateReport"] = (...a) => store().updateReport(...a);
+export const listReviews: ReplayStore["listReviews"] = (...a) => store().listReviews(...a);
+export const setReviewLevel: ReplayStore["setReviewLevel"] = (...a) => store().setReviewLevel(...a);
+export const saveNotes: ReplayStore["saveNotes"] = (...a) => store().saveNotes(...a);

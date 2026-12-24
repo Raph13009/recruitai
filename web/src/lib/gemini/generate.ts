@@ -107,6 +107,7 @@ export async function generateGeminiJson(args: GeminiJsonGenerateArgs): Promise<
   console.error("[gemini] all models exhausted", lastError);
   throw new Error(
     "Le service IA est momentanément saturé. Réessayez dans quelques secondes.",
+    { cause: lastError },
   );
 }
 

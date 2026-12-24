@@ -1,9 +1,9 @@
 import "server-only";
 import { durationSeconds } from "@/lib/db/helpers";
-import type { EndReason, InterviewSession, TranscriptTurn } from "@/lib/db/types";
+import type { EndReason, InterviewSession, Report, TranscriptTurn } from "@/lib/db/types";
 import { enrichMemoryFromTranscript } from "@/lib/interview/extract-facts";
-import type { CandidateMemory } from "@/lib/interview/memory";
-import { buildReport, type InterviewReport } from "@/lib/interview/report";
+import { emptyMemory, type CandidateMemory } from "@/lib/interview/memory";
+import { buildReport, reportDeclaredEmpty, type InterviewReport } from "@/lib/interview/report";
 import type { JobBrief } from "@/lib/job";
 
 /** Fills sparse tool memory from the transcript, then builds the factual report. */
@@ -33,4 +33,26 @@ export async function buildReportWithTranscriptEnrichment(input: {
     fromTranscript,
   });
   return { content, memory, fromTranscript };
+}
+
+/**
+ * Fills the empty report of one attempt from its transcript, or returns null when there is nothing to change.
+ * The session only describes its latest attempt, so everything else comes from the report itself.
+ */
+export async function fillEmptyReport(
+  session: InterviewSession, job: JobBrief, report: Report, turns: Pick<TranscriptTurn, "role" | "text">[],
+): Promise<{ content: InterviewReport; sessionMemory: CandidateMemory | null } | null> {
+  const { content } = report;
+  if (!reportDeclaredEmpty(content) || !turns.some((t) => t.role === "candidate" && t.text.trim())) return null;
+  const isCurrent = session.status === "completed" && report.attempt_number === session.attempts_used;
+  const { memory, fromTranscript } = await enrichMemoryFromTranscript(
+    isCurrent ? session.memory : emptyMemory(), turns, job.working_hours,
+  );
+  if (!fromTranscript) return null;
+  const filled = buildReport({
+    sessionId: session.id, candidateLabel: session.candidate_label, isSynthetic: session.is_synthetic,
+    mode: content.mode, engine: content.engine, endReason: content.end_reason, durationSeconds: content.duration_seconds,
+    job, memory, transcriptTurns: turns.length, fromTranscript,
+  });
+  return reportDeclaredEmpty(filled) ? null : { content: filled, sessionMemory: isCurrent ? memory : null };
 }

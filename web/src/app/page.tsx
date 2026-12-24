@@ -30,7 +30,7 @@ const TOUR = [
   { id: "poste", title: "Le poste", text: "Lieu, horaires, salaire, tâches : la seule source de l’IA.", panel: <JobMockup /> },
   { id: "lien", title: "Le lien", text: "Un lien par candidat, par SMS ou e-mail. Rien à installer.", panel: <InviteMockup /> },
   { id: "entretien", title: "L’entretien", text: "Cinq minutes en visio, quand le candidat le veut.", panel: <CallMockup /> },
-  { id: "compte-rendu", title: "Le compte rendu", text: "Ses mots exacts, les écarts à relire, aucune note.", panel: <ReportMockup /> },
+  { id: "compte-rendu", title: "Le compte rendu", text: "Ses mots exacts, les écarts à relire, aucune note globale.", panel: <ReportMockup /> },
 ];
 
 const TRADES = [
@@ -79,7 +79,7 @@ const PROBLEMS = [
   },
   {
     problem: "Des outils de tri qui notent les gens sans dire pourquoi.",
-    answer: "Aucune note, aucune décision.",
+    answer: "Aucune note globale, aucune décision.",
     detail: "L’IA se présente comme une IA et recueille des faits. Votre équipe lit et décide.",
   },
 ];
@@ -120,7 +120,7 @@ const FIGURES = [
   { value: "5 min", label: "pour un entretien complet" },
   { value: "À toute heure", label: "le candidat choisit son moment" },
   { value: "Fiche poste", label: "seule source des réponses de l’IA" },
-  { value: "0", label: "note, classement ou décision automatique" },
+  { value: "0", label: "note globale, classement ou décision automatique" },
 ];
 
 /** Always in the HTML (no accordion) — playbook: Google and AI crawlers don’t click. */
@@ -131,7 +131,7 @@ const FAQ = [
   },
   {
     q: "L’IA prend-elle une décision d’embauche ?",
-    a: "Non. Elle recueille des faits : expérience, disponibilité, créneau, attente salariale, questions. Elle ne note pas, ne classe pas et ne dit jamais si la personne est retenue. Une personne de l’agence lit le compte rendu et décide.",
+    a: "Non. Elle recueille des faits : expérience, disponibilité, créneau, attente salariale, questions. Elle propose une appréciation par critère du poste, avec les mots du candidat, que le recruteur peut changer. Elle ne donne aucune note globale, ne classe pas et ne dit jamais si la personne est retenue. Une personne de l’agence lit le compte rendu et décide.",
   },
   {
     q: "Qu’est-ce qui est conservé ?",

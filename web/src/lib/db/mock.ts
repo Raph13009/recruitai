@@ -13,23 +13,26 @@ import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { defaultBranding } from "@/lib/branding";
 import {
   DEMO_ACCOUNT, DEMO_IDS, UNTIMED, defaultInterviewer, durationSeconds, jobBrief, normalizeAgency, normalizeSession,
-  withTiming, type SessionContext,
+  withTiming, type SessionContext, identityColumns, linkColumns,
 } from "@/lib/db/helpers";
+import { seedAts } from "@/lib/db/ats/seed";
+import type { Application, Candidate, CandidateCv } from "@/lib/db/ats/types";
 import { readDurableBag, writeDurableBag } from "@/lib/db/persist";
 import { agencyAdminId, canSetRecruiterRole, withRole } from "@/lib/auth/permissions";
 import type {
-  Agency, AgencyBranding, AgencyInvite, DraftJobAdminRow, EndReason, InterviewConfig, InterviewEngineKind,
-  InterviewMode, InterviewRecording, InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter,
+  Agency, AgencyBranding, AgencyInvite, EndReason, InterviewConfig, InterviewEngineKind,
+  InterviewMode, InterviewRecording, InterviewReview, InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter,
   RecruiterRole, RecordingConsent, Report, SupportTicket, SupportTicketAdminRow, SupportTicketCategory,
   TavusConversationLink, TranscriptRole, TranscriptTurn,
   UpdateRecruiterRoleResult,
 } from "@/lib/db/types";
 import { env } from "@/lib/env";
+import type { CandidateIdentity } from "@/lib/interview/greeting";
 import { applyFact, emptyMemory, type CandidateMemory, type FactInput } from "@/lib/interview/memory";
 import { AI_DISCLOSURE_TEMPLATE, DEFAULT_PERSONA } from "@/lib/interview/prompt";
-import { buildReport, reportDeclaredEmpty } from "@/lib/interview/report";
-import { buildReportWithTranscriptEnrichment } from "@/lib/interview/report-memory";
-import { getDemoJobFacts, toJobBrief, type JobFacts } from "@/lib/job";
+import { buildReport } from "@/lib/interview/report";
+import { buildReportWithTranscriptEnrichment, fillEmptyReport } from "@/lib/interview/report-memory";
+import { formatFrDate, getDemoJobFacts, nextMonday, toJobBrief, type JobFacts } from "@/lib/job";
 import { syncPromptPackJobs as runPromptPackSync } from "@/lib/db/sync-prompt-pack-jobs";
 import {
   isLegacyStarterJob,
@@ -54,6 +57,10 @@ interface Store {
   recordings: InterviewRecording[];
   recording_consents: RecordingConsent[];
   tavus_conversations: TavusConversationLink[];
+  interview_reviews: InterviewReview[];
+  candidates: Candidate[];
+  candidate_cvs: CandidateCv[];
+  applications: Application[];
 }
 
 const storeFile = () => dataFile("store.json");
@@ -100,6 +107,11 @@ function load(): Store | null {
   store.recordings ??= [];
   store.recording_consents ??= [];
   store.tavus_conversations ??= [];
+  store.interview_reviews ??= [];
+  // Older persisted files predate the candidates.
+  store.candidates ??= [];
+  store.candidate_cvs ??= [];
+  store.applications ??= [];
   return store;
   } catch {
     return null;
@@ -164,7 +176,7 @@ function seed(): Store {
   };
   const facts = { ...getDemoJobFacts(), agency: agency.name };
   const job: Job = {
-    id: DEMO_IDS.job, agency_id: agency.id, title: facts.job_title, location: facts.location,
+    id: DEMO_IDS.job, agency_id: agency.id, title: facts.job_title, location: facts.location ?? "",
     status: "open", facts, created_at: t, updated_at: t,
   };
   const config: InterviewConfig = { ...newConfig(job), id: DEMO_IDS.config };
@@ -173,9 +185,11 @@ function seed(): Store {
     support_tickets: [],
     agencies: [agency], recruiters: [recruiter], jobs: [job], interview_configs: [config],
     sessions: [], transcripts: [], reports: [],
-    recordings: [], recording_consents: [], tavus_conversations: [],
+    recordings: [], recording_consents: [], tavus_conversations: [], interview_reviews: [],
+    candidates: [], candidate_cvs: [], applications: [],
   };
   seedSyntheticCandidates(store, job, config);
+  seedAts(store, job);
   return store;
 }
 
@@ -189,7 +203,9 @@ function newConfig(job: Job): InterviewConfig {
 /** Fictional candidates, so the recruiter space has reports to open. Always flagged as synthetic. */
 function seedSyntheticCandidates(store: Store, job: Job, config: InterviewConfig) {
   const hours = job.facts.working_hours;
+  const shift: FactInput[] = hours[0] ? [{ field: "shift_preference", raw: hours[0], normalized: hours[0] }] : [];
   const brief = toJobBrief(job.facts);
+  const nextMonth = addDaysIso(brief.start_date ?? nextMonday(), 21);
   const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
   const people: {
@@ -203,7 +219,7 @@ function seedSyntheticCandidates(store: Store, job: Job, config: InterviewConfig
         { field: "experience_sector", raw: "Deux ans en cabinet, révision et déclarations", normalized: "expertise comptable" },
         { field: "experience_tasks", raw: "Révision, déclarations fiscales, relation clients TPE" },
         { field: "availability", raw: "Je suis disponible immédiatement", normalized: "immediate" },
-        { field: "shift_preference", raw: hours[0], normalized: hours[0] },
+        ...shift,
       ],
       lines: [
         ["agent", `Bonjour, je suis Camille, une IA. Je mène ce premier entretien pour ${job.facts.agency}, poste ${job.facts.job_title}. Si c'est bon pour vous, on commence ?`],
@@ -223,8 +239,8 @@ function seedSyntheticCandidates(store: Store, job: Job, config: InterviewConfig
         { field: "name", raw: "Moi c'est Karim", normalized: "Karim" },
         { field: "experience_sector", raw: "Alternance comptabilité puis un an en ESN finance", normalized: "comptabilité" },
         { field: "experience_tasks", raw: "Saisie, lettrage, préparation de bilans avec un collaborateur senior" },
-        { field: "availability", raw: "Pas avant le mois prochain", normalized: addDaysIso(brief.start_date, 21) },
-        { field: "shift_preference", raw: hours[0], normalized: hours[0] },
+        { field: "availability", raw: "Pas avant le mois prochain", normalized: nextMonth },
+        ...shift,
         { field: "candidate_question", raw: "Le télétravail est-il possible ?" },
       ],
       lines: [
@@ -234,7 +250,7 @@ function seedSyntheticCandidates(store: Store, job: Job, config: InterviewConfig
         ["candidate", "Alternance compta puis un an en ESN finance : saisie, lettrage, bilans avec un senior."],
         ["agent", "D'accord. À partir de quand êtes-vous disponible ?"],
         ["candidate", "Pas avant le mois prochain. Le télétravail est-il possible ?"],
-        ["agent", `C'est noté pour le ${brief.start_date_fr}. Sur le télétravail : jusqu’à 2 jours par semaine hors stage et alternance, selon la fiche. Merci Karim, une personne de l'agence lira le compte rendu. Au revoir.`],
+        ["agent", `C'est noté, à partir du ${formatFrDate(nextMonth)}. Sur le télétravail : jusqu’à 2 jours par semaine hors stage et alternance, selon la fiche. Merci Karim, une personne de l'agence lira le compte rendu. Au revoir.`],
       ],
     },
   ];
@@ -246,7 +262,7 @@ function seedSyntheticCandidates(store: Store, job: Job, config: InterviewConfig
     const completed = minutesAgo(person.startedAgo - person.minutes);
     const session: InterviewSession = {
       id: randomUUID(), agency_id: job.agency_id, job_id: job.id, interview_config_id: config.id,
-      token: person.token, candidate_label: person.label, candidate_email: null, invited_at: null, is_synthetic: true,
+      token: person.token, candidate_label: person.label, candidate_email: null, ...identityColumns(), ...linkColumns(), invited_at: null, is_synthetic: true,
       status: "completed", mode: "avatar", engine: "gemini", end_reason: "completed", live_starts: 1,
       max_attempts: 1, attempts_used: 1, memory,
       recruiter_status: "to_review", recruiter_rating: null, is_favorite: false, next_action: null,
@@ -284,7 +300,7 @@ function seedSyntheticCandidates(store: Store, job: Job, config: InterviewConfig
   // One invitation that has not been used yet.
   store.sessions.push({
     id: randomUUID(), agency_id: job.agency_id, job_id: job.id, interview_config_id: config.id,
-    token: newToken(), candidate_label: "Candidat C-104 (synthétique)", candidate_email: null, invited_at: null,
+    token: newToken(), candidate_label: "Candidat C-104 (synthétique)", candidate_email: null, ...identityColumns(), ...linkColumns(), invited_at: null,
     is_synthetic: true, status: "created", mode: null, engine: null, end_reason: null, live_starts: 0,
     max_attempts: 1, attempts_used: 0, memory: emptyMemory(),
     recruiter_status: "to_review", recruiter_rating: null, is_favorite: false, next_action: null,
@@ -553,17 +569,6 @@ export async function closeSupportTicket(
   return clone(ticket);
 }
 
-export async function listDraftJobsForAdmin(): Promise<DraftJobAdminRow[]> {
-  const store = db();
-  return store.jobs
-    .filter((j) => j.status === "draft")
-    .map((j) => {
-      const agency = store.agencies.find((a) => a.id === j.agency_id);
-      return { ...clone(j), agency_name: agency?.name ?? "—" };
-    })
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
-}
-
 /** Syncs prompt-pack postes; drops legacy + duplicates. */
 export async function ensureStarterJobs(agencyId: string): Promise<void> {
   const agency = await getAgency(agencyId);
@@ -587,6 +592,9 @@ async function deleteJobs(agencyId: string, jobIds: string[]): Promise<void> {
   store.interview_configs = store.interview_configs.filter((c) => !(c.agency_id === agencyId && drop.has(c.job_id)));
   store.sessions = store.sessions.filter((s) => !(s.agency_id === agencyId && drop.has(s.job_id)));
   store.recordings = store.recordings.filter((r) => !(r.agency_id === agencyId && drop.has(r.job_id)));
+  store.interview_reviews = store.interview_reviews.filter((r) => store.sessions.some((s) => s.id === r.session_id));
+  // The candidates stay, with the title of the job.
+  for (const a of store.applications) if (a.job_id && drop.has(a.job_id)) a.job_id = null;
   save();
 }
 
@@ -639,7 +647,7 @@ export async function upsertJob(
     if (existing) {
       existing.facts = input.facts;
       existing.title = input.facts.job_title;
-      existing.location = input.facts.location;
+      existing.location = input.facts.location ?? "";
       existing.status = input.status ?? existing.status;
       existing.updated_at = t;
       save();
@@ -648,7 +656,7 @@ export async function upsertJob(
     if (!input.create) return null;
   }
   const job: Job = {
-    id: input.id ?? randomUUID(), agency_id: agencyId, title: input.facts.job_title, location: input.facts.location,
+    id: input.id ?? randomUUID(), agency_id: agencyId, title: input.facts.job_title, location: input.facts.location ?? "",
     status: input.status ?? "open", facts: input.facts, created_at: t, updated_at: t,
   };
   store.jobs.push(job);
@@ -677,13 +685,13 @@ export async function ensureDemoScenarioJob(scenarioId?: string | null): Promise
   let job = store.jobs.find((j) => j.id === ids.job);
   if (!job) {
     job = {
-      id: ids.job, agency_id: DEMO_IDS.agency, title: facts.job_title, location: facts.location,
+      id: ids.job, agency_id: DEMO_IDS.agency, title: facts.job_title, location: facts.location ?? "",
       status: "open", facts, created_at: t, updated_at: t,
     };
     store.jobs.push(job);
   } else {
     job.title = facts.job_title;
-    job.location = facts.location;
+    job.location = facts.location ?? "";
     job.status = "open";
     job.facts = facts;
     job.updated_at = t;
@@ -719,7 +727,10 @@ export async function publicDemoJob(): Promise<Job | null> {
 
 function insertSession(
   job: Job,
-  input: { label?: string; email?: string | null; invited?: boolean; maxAttempts?: number } = {},
+  input: {
+    label?: string; email?: string | null; candidate?: CandidateIdentity; invited?: boolean; maxAttempts?: number;
+    applicationId?: string; expiresAt?: string;
+  } = {},
 ): InterviewSession | null {
   const store = db();
   const config = store.interview_configs.find((c) => c.job_id === job.id);
@@ -731,6 +742,8 @@ function insertSession(
   const session: InterviewSession = {
     id: randomUUID(), agency_id: job.agency_id, job_id: job.id, interview_config_id: config.id,
     token: newToken(), candidate_label: label, candidate_email: email,
+    ...identityColumns(input.candidate),
+    ...linkColumns({ application_id: input.applicationId, expires_at: input.expiresAt }),
     invited_at: input.invited ? t : null, is_synthetic: false,
     status: "created", mode: null, engine: null, end_reason: null, live_starts: 0,
     max_attempts: maxAttempts, attempts_used: 0, memory: emptyMemory(),
@@ -745,15 +758,21 @@ function insertSession(
 /** New interview link for a job of this agency. Only open jobs accept new interviews. */
 export async function createSession(
   agencyId: string,
-  input: { jobId: string; candidateEmail?: string; candidateLabel?: string; maxAttempts?: number },
+  input: {
+    jobId: string; candidateEmail?: string; candidateLabel?: string; candidate?: CandidateIdentity; maxAttempts?: number;
+    applicationId?: string; expiresAt?: string;
+  },
 ): Promise<InterviewSession | null> {
   const job = db().jobs.find((j) => j.id === input.jobId && j.agency_id === agencyId);
   if (!job || job.status !== "open") return null;
   return insertSession(job, {
     label: input.candidateLabel,
     email: input.candidateEmail,
+    candidate: input.candidate,
     invited: Boolean(input.candidateEmail),
     maxAttempts: input.maxAttempts,
+    applicationId: input.applicationId,
+    expiresAt: input.expiresAt,
   });
 }
 
@@ -816,6 +835,7 @@ export async function deleteSession(agencyId: string, id: string): Promise<boole
   store.recordings = store.recordings.filter((r) => r.session_id !== id);
   store.recording_consents = store.recording_consents.filter((c) => c.session_id !== id);
   store.tavus_conversations = store.tavus_conversations.filter((c) => c.session_id !== id);
+  store.interview_reviews = store.interview_reviews.filter((r) => r.session_id !== id);
   save();
   return true;
 }
@@ -865,12 +885,13 @@ async function recallFromCandidate(token: string): Promise<InterviewSession | nu
   const job = store.jobs.find((j) => j.id === bag.session.job_id && j.agency_id === bag.session.agency_id);
   if (!job || !store.interview_configs.some((c) => c.id === bag.session.interview_config_id)) return null;
   const index = store.sessions.findIndex((s) => s.id === bag.session.id);
-  if (index >= 0) store.sessions[index] = bag.session;
+  // The recruiter's side decides until when the link works, not the copy held by the browser.
+  if (index >= 0) store.sessions[index] = { ...bag.session, ...linkColumns(store.sessions[index]) };
   else store.sessions.push(bag.session);
   for (const turn of bag.transcripts) {
     if (turn.session_id === bag.session.id && !store.transcripts.some((t) => t.id === turn.id)) store.transcripts.push(turn);
   }
-  return bag.session;
+  return store.sessions.find((s) => s.id === bag.session.id) ?? null;
 }
 
 /** Hands the candidate an up-to-date signed copy of the interview (serverless hosts only). */
@@ -1030,32 +1051,19 @@ export async function enrichSparseSessionReports(agencyId: string, sessionId: st
   if (!session || !job) return 0;
   const brief = jobBrief(job);
   let updated = 0;
-  let latestMemory = session.memory;
 
   for (const report of store.reports.filter((r) => r.session_id === sessionId)) {
-    if (!reportDeclaredEmpty(report.content)) continue;
     const attempt = report.attempt_number ?? 1;
     const turns = store.transcripts.filter(
       (t) => t.session_id === sessionId && (t.attempt_number ?? 1) === attempt,
     );
-    if (!turns.some((t) => t.role === "candidate" && t.text.trim())) continue;
-
-    const { content, memory, fromTranscript } = await buildReportWithTranscriptEnrichment({
-      session: { ...session, memory: latestMemory, end_reason: session.end_reason ?? report.content.end_reason },
-      job: brief,
-      turns,
-      endReason: (session.end_reason ?? report.content.end_reason ?? "completed") as EndReason,
-      transcriptTurns: turns.length,
-    });
-    if (!fromTranscript || reportDeclaredEmpty(content)) continue;
-    report.content = content;
-    latestMemory = memory;
+    const filled = await fillEmptyReport(session, brief, { ...report, attempt_number: attempt }, turns);
+    if (!filled) continue;
+    report.content = filled.content;
+    if (filled.sessionMemory) session.memory = filled.sessionMemory;
     updated += 1;
   }
 
-  if (updated > 0) {
-    session.memory = latestMemory;
-    save();
-  }
+  if (updated > 0) save();
   return updated;
 }

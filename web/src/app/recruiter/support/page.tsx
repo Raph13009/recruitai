@@ -36,13 +36,10 @@ async function SupportContent() {
     <div className="space-y-6">
       {admin && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
-          <p className="text-sm">Vous êtes admin plateforme — tickets et validation des postes bêta.</p>
+          <p className="text-sm">Vous êtes admin plateforme.</p>
           <div className="flex flex-wrap gap-2">
             <Button asChild size="sm" variant="outline">
               <Link href="/recruiter/support/admin">Tickets</Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/recruiter/jobs/admin">Postes à valider</Link>
             </Button>
           </div>
         </div>

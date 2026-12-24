@@ -2,6 +2,7 @@
 // Deterministic and rule-based: it follows the same outline as the real interviewer, records the
 // same typed facts and answers only from the job sheet. It is a demo, not a language model:
 // it understands common phrasings and otherwise keeps the candidate's own words.
+import { formalName, type CandidateIdentity } from "@/lib/interview/greeting";
 import { buildOpeningLine } from "@/lib/interview/prompt";
 import type { CandidateMemory, FactInput } from "@/lib/interview/memory";
 import { answerJobQuestion, type JobTopic } from "@/lib/interview/tools";
@@ -25,6 +26,7 @@ export interface DemoTurnInput {
   job: JobBrief;
   persona: string;
   memory: CandidateMemory;
+  candidate?: CandidateIdentity | null;
   /** Paris date (YYYY-MM-DD). Injected in tests. */
   today?: string;
 }
@@ -171,7 +173,7 @@ export function extractShift(n: string, hours: string[]): string | null {
     const start = slot.match(/^(\d{1,2})/)?.[1];
     if (start && new RegExp(`\\b${start}\\s?(h|:|heures?)`).test(n)) return slot;
   }
-  if (/premier|\b1er\b|matin|\btot\b/.test(n)) return hours[0];
+  if (/premier|\b1er\b|matin|\btot\b/.test(n)) return hours[0] ?? null;
   if (hours.length > 1 && /dernier|soir|nuit/.test(n)) return hours[hours.length - 1];
   if (hours.length > 1 && /deuxieme|second|\b2e\b|apres.?midi|aprem/.test(n)) return hours[1];
   if (hours.length === 1 && /^(oui|ca me va|d'accord|ok|parfait|tres bien|ca me convient|pas de (probleme|souci))/.test(n)) return hours[0];
@@ -186,7 +188,7 @@ const UNITS: Record<string, number> = {
 const CENTS: Record<string, number> = { dix: 10, vingt: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60 };
 
 /** Hourly expectation in euros as a string ("13", "12.5"), or null. */
-export function extractSalary(n: string, sheetSalary: number): string | null {
+export function extractSalary(n: string, sheetSalary: number | null): string | null {
   const plausible = (value: number) => (value >= 5 && value <= 200 ? String(value) : null);
 
   const split = n.match(/(\d{1,3})\s*(?:€|euros?)\s*(\d{2})\b/);
@@ -198,7 +200,7 @@ export function extractSalary(n: string, sheetSalary: number): string | null {
   if (words) return plausible(UNITS[words[1]] + (words[2] ? CENTS[words[2]] / 100 : 0));
 
   if (/\bme va\b|me convient|d'accord|\bok\b|parfait|tres bien|c'est bon|pas de (probleme|souci)|ca ira/.test(n)) {
-    return String(sheetSalary);
+    return sheetSalary ? String(sheetSalary) : null;
   }
   return null;
 }
@@ -215,10 +217,12 @@ function ask(step: DemoStep, job: JobBrief): string {
     case "availability":
       return "À partir de quand êtes-vous disponible ?";
     case "shift":
+      if (!hours.length) return "Avez-vous des contraintes d'horaires ?";
       return hours.length === 1
         ? `L'horaire du poste est ${hours[0]}. Est-ce que cela vous convient ?`
         : `Pour les horaires, les créneaux possibles sont ${hours.join(" ou ")}. Lequel vous convient ?`;
     case "salary":
+      if (!job.salary_gross_hourly_eur) return "Quelles sont vos attentes salariales ?";
       return `Le salaire indiqué est de ${eur(job.salary_gross_hourly_eur)} brut de l'heure. Quelles sont vos attentes ?`;
     case "questions":
       return "Avez-vous des questions sur le poste ?";
@@ -227,22 +231,23 @@ function ask(step: DemoStep, job: JobBrief): string {
   }
 }
 
-function closing(job: JobBrief, memory: CandidateMemory): string {
-  const name = memory.name?.normalized ? ` ${memory.name.normalized}` : "";
+function closing(job: JobBrief, memory: CandidateMemory, candidate?: CandidateIdentity | null): string {
+  const known = formalName(candidate) ?? memory.name?.normalized;
+  const name = known ? ` ${known}` : "";
   return `Merci${name}. Une personne de l'agence ${job.agency} lira le compte rendu et reviendra vers vous. Je ne prends aucune décision. Au revoir, et bonne journée.`;
 }
 
-export function demoOpening(job: JobBrief, persona: string): DemoTurnResult {
-  return { say: buildOpeningLine(job, persona), next: "intro", facts: [], done: false };
+export function demoOpening(job: JobBrief, persona: string, candidate?: CandidateIdentity | null): DemoTurnResult {
+  return { say: buildOpeningLine(job, persona, candidate), next: "intro", facts: [], done: false };
 }
 
 export function demoTurn(input: DemoTurnInput): DemoTurnResult {
-  const { step, job, memory } = input;
+  const { step, job, memory, candidate } = input;
   const text = input.text.trim().slice(0, 500);
   const n = normalizeText(text);
   const today = input.today ?? todayInParis();
 
-  if (step === "done") return { say: closing(job, memory), next: "done", facts: [], done: true };
+  if (step === "done") return { say: closing(job, memory, candidate), next: "done", facts: [], done: true };
   if (n.replace(/[^a-z0-9]/g, "").length < 2 || /^(euh+|hum+|hein|quoi|pardon)$/.test(n)) {
     return { say: `Je n'ai pas bien entendu. ${ask(step, job)}`, next: step, facts: [], done: false };
   }
@@ -250,11 +255,11 @@ export function demoTurn(input: DemoTurnInput): DemoTurnResult {
   // The last step is the candidate's own questions.
   if (step === "questions") {
     const noMore = /^(non|nan|rien|aucune|c'est bon|c'est tout|ca ira|tout est clair|pas de question)\b|pas (de|d'autres?) questions?|aucune (autre )?question|tout est clair|c'est tout bon/.test(n);
-    if (noMore && !/\?/.test(n)) return { say: closing(job, memory), next: "done", facts: [], done: true };
+    if (noMore && !/\?/.test(n)) return { say: closing(job, memory, candidate), next: "done", facts: [], done: true };
     const answer = answerJobQuestion(detectTopic(n), job);
     const facts: FactInput[] = [{ field: "candidate_question", raw: text }];
     if (memory.candidate_question.length + 1 >= MAX_CANDIDATE_QUESTIONS) {
-      return { say: `${spoken(answer)} ${closing(job, memory)}`, next: "done", facts, done: true };
+      return { say: `${spoken(answer)} ${closing(job, memory, candidate)}`, next: "done", facts, done: true };
     }
     return { say: `${spoken(answer)} Avez-vous une autre question ?`, next: "questions", facts, done: false };
   }
@@ -293,10 +298,10 @@ export function demoTurn(input: DemoTurnInput): DemoTurnResult {
       matched = when !== null || !question;
       if (matched) facts.push({ field: "availability", raw: text, normalized: when });
       ack =
-        when && when !== "immediate" && when > job.start_date
+        when && when !== "immediate" && job.start_date && when > job.start_date
           ? `C'est noté. La mission commence le ${job.start_date_fr} : j'indique que vous seriez disponible à partir du ${formatFrDate(when)}.`
           : "C'est noté.";
-      next = "shift";
+      next = job.working_hours.length ? "shift" : "salary";
       break;
     }
     case "shift": {

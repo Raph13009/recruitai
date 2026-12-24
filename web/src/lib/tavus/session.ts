@@ -1,9 +1,9 @@
 import "server-only";
+import { resumeGreeting, type CandidateIdentity } from "@/lib/interview/greeting";
 import type { CandidateMemory } from "@/lib/interview/memory";
-import { buildOpeningLine, buildResumeNote, buildTavusPalSystemPrompt, recordingNote } from "@/lib/interview/prompt";
+import { buildOpeningLine, buildResumeNote, recordingNote, TAVUS_PAL_PROMPT } from "@/lib/interview/prompt";
 import { resolveSystemInstruction } from "@/lib/interview/system-instruction";
 import type { JobBrief } from "@/lib/job";
-import { getPromptPack } from "@/lib/prompt-packs/registry";
 import { createConversation, endConversation, type TavusConversation } from "@/lib/tavus/client";
 import {
   defaultAgencyTavusFaceId,
@@ -31,12 +31,26 @@ export type TavusLivePayload = {
 
 const TRIAL_MAX_SECONDS = 10 * 60;
 
+const SPOKEN_OPENING_NOTE = `
+
+## Ouverture déjà prononcée
+Ta phrase d'ouverture est prononcée automatiquement au début de l'appel. Ne la répète pas et ne salue pas une deuxième fois.`;
+
+const HANG_UP_NOTE = `
+
+## Raccrochage obligatoire (outil système Tavus — priorité absolue)
+Quand le candidat veut arrêter (« je dois y aller », « on se revoit plus tard », « au revoir », stop) OU à la fin normale :
+1. Une seule phrase courte : remerciement + au revoir.
+2. Appelle IMMÉDIATEMENT l'outil système end_call (une seule fois) pour COUPER l'appel vidéo.
+Sans end_call, la visio reste ouverte : c'est une erreur. Ne repose aucune question après l'au revoir.`;
+
 export async function createTavusInterviewSession(input: {
   mode: TavusMode;
   job: JobBrief;
   persona: string;
   faceId?: string | null;
   resume?: CandidateMemory;
+  candidate?: CandidateIdentity | null;
   /** Lab = Audrey/Thomas ; agency = catalogue réglages. */
   faceCatalog?: TavusFaceCatalog;
   /** Dry-run: create ended conversation, no join / no spend. */
@@ -58,42 +72,16 @@ export async function createTavusInterviewSession(input: {
     input.faceId && faces.some((f) => f.id === input.faceId) ? input.faceId : faces[0]?.id ?? fallback;
   if (!faceId) throw new Error("Aucun visage disponible sur ce compte.");
 
-  // Keep hang-up rules in BOTH pal system_prompt (head) and context (tail) — packs are truncated.
-  const hangupDirective = `
-
----
-## Raccrochage obligatoire (outil système Tavus — priorité absolue)
-Quand le candidat veut arrêter (« je dois y aller », « on se revoit plus tard », « au revoir », stop) OU à la fin normale :
-1. Une seule phrase courte : remerciement + au revoir.
-2. Appelle IMMÉDIATEMENT l'outil système end_call (une seule fois) pour COUPER l'appel vidéo.
-Sans end_call, la visio reste ouverte : c'est une erreur. Ne repose aucune question après l'au revoir.
-`;
-
-  const baseInstruction =
-    hangupDirective +
-    resolveSystemInstruction(input.job, input.persona) +
+  const opening = input.resume ? resumeGreeting(input.candidate) : buildOpeningLine(input.job, input.persona, input.candidate);
+  const context =
+    resolveSystemInstruction(input.job, input.persona, undefined, input.candidate) +
     (input.resume ? buildResumeNote(input.resume) : "") +
-    "\n\nTu parles uniquement en français. Perception visuelle et analyse émotionnelle désactivées.";
+    recordingNote(input.recorded) +
+    SPOKEN_OPENING_NOTE +
+    HANG_UP_NOTE;
 
-  // Prompt packs are long (~23k): put head in PAL system_prompt (12k) and tail in context (8k).
-  const PAL_LIMIT = 12_000;
-  const CTX_LIMIT = 8_000;
-  // The PAL is shared by all interviews, so what is true for this call only goes in the context.
-  const contextEnd = recordingNote(input.recorded) + hangupDirective;
-  const tailBudget = CTX_LIMIT - contextEnd.length;
-  const usesPack = Boolean(getPromptPack(input.job.prompt_pack_id ?? input.job.scenario_id));
-  const palPrompt = usesPack
-    ? baseInstruction.slice(0, PAL_LIMIT)
-    : hangupDirective + buildTavusPalSystemPrompt(input.persona);
-  const packTail = usesPack
-    ? baseInstruction.slice(PAL_LIMIT, PAL_LIMIT + tailBudget)
-    : baseInstruction.slice(0, tailBudget);
-  const context = `${packTail}${contextEnd}`;
-
-  const { fullPalId, echoPalId } = await ensureRecruitAiPals(palPrompt);
+  const { fullPalId, echoPalId } = await ensureRecruitAiPals(TAVUS_PAL_PROMPT);
   const palId = input.mode === "echo" ? echoPalId : fullPalId;
-
-  const opening = buildOpeningLine(input.job, input.persona);
 
   const conversation = await createConversation({
     pal_id: palId,

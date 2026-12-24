@@ -14,4 +14,5 @@ export interface FormState {
 
 export const EMPTY_FORM: FormState = {};
 
-export const text = (formData: FormData, name: string) => String(formData.get(name) ?? "").trim();
+/** Browsers send two characters for each line break of a text area. */
+export const text = (formData: FormData, name: string) => String(formData.get(name) ?? "").replace(/\r\n?/g, "\n").trim();

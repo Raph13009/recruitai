@@ -8,7 +8,7 @@ Le responsable de la protection des données doit approuver par écrit le texte 
 
 ## Mise en place
 
-1. Appliquez la migration `supabase/migrations/20261224090000_interview_replay.sql`.
+1. Appliquez les migrations `supabase/migrations/20261224090000_interview_replay.sql` et `20261224100000_interview_review.sql`.
 2. Créez chez OVH un espace de stockage S3 **privé**, en France, pour chaque environnement. Ne partagez jamais un espace entre deux environnements : le nettoyage quotidien supprime les fichiers que sa base ne connaît pas.
 3. Renseignez les variables :
 
@@ -27,6 +27,10 @@ Le responsable de la protection des données doit approuver par écrit le texte 
    node --env-file=.env.local scripts/setup-replay-bucket.mjs https://siveva.com
    ```
 
+   Le script demande aussi à OVH de supprimer les vidéos (dossier `interviews/`) après 61 jours. Les CV des candidats (dossier `cvs/`) sont dans le même espace et ne doivent pas expirer : seule l'application les supprime.
+
+   **Espace déjà configuré avant l'arrivée des candidats :** relancez ce script avant de déployer. L'ancienne règle portait sur tout l'espace et effacerait les CV après 61 jours.
+
 5. Déployez. `web/vercel.json` place les fonctions à Paris et lance le nettoyage chaque jour à 3 h (UTC).
 
 En local, aucune variable n'est nécessaire : les vidéos vont dans le dossier de données de l'application.
@@ -37,5 +41,8 @@ Ouvrez l'entretien dans l'espace recruteur, puis « Supprimer la vidéo ». L'an
 
 ## Surveiller
 
+Le nettoyage quotidien supprime aussi les candidats sans contact depuis 2 ans, les entretiens de plus de 2 ans sans fiche de candidat et les CV sans fiche. Sa réponse compte ce qui a été supprimé (`erased`) et ce qui a échoué (`failed`) : un échec est repris le lendemain.
+
+- `[candidates] erasure will be retried` dans les journaux, plusieurs jours de suite : vérifiez l'accès à l'espace OVH.
 - `[recordings] overdue videos` dans les journaux : une vidéo a dépassé sa date de plus de 24 heures. Vérifiez l'accès à l'espace OVH, puis relancez : `curl -H "Authorization: Bearer $CRON_SECRET" https://<site>/api/cron/recordings`.
 - `[analysis] failed` : le recruteur peut relancer l'analyse depuis la page de l'entretien.

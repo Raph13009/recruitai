@@ -1,5 +1,5 @@
 import { AlertTriangleIcon, BanIcon, CircleDashedIcon } from "lucide-react";
-import { MomentButton } from "@/components/recruiter/analysis-view";
+import { MomentButton } from "@/components/recruiter/proof";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { TranscriptTurn } from "@/lib/db/types";
 import { formatEur } from "@/lib/format";
@@ -69,9 +69,11 @@ export function ReportView({ report }: { report: InterviewReport }) {
       </CardHeader>
       <CardContent className="space-y-6">
         <dl className="divide-y">
-          <Row label="Prénom donné">
-            <Facts items={one(d.name)} />
-          </Row>
+          {d.name && (
+            <Row label="Nom donné">
+              <Facts items={one(d.name)} />
+            </Row>
+          )}
           <Row label="Expérience">
             <Facts items={d.experience_sector} format={sectorLabel} />
           </Row>
@@ -87,9 +89,11 @@ export function ReportView({ report }: { report: InterviewReport }) {
           <Row label="Attente salariale">
             <Facts items={one(d.salary_expectation)} format={salaryLabel} />
           </Row>
-          <Row label="Questions posées">
-            <Facts items={d.candidate_questions} />
-          </Row>
+          {d.candidate_questions.length > 0 && (
+            <Row label="Questions posées">
+              <Facts items={d.candidate_questions} />
+            </Row>
+          )}
         </dl>
 
         {report.points_to_review.length > 0 && (

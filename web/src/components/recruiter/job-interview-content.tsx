@@ -45,7 +45,7 @@ export function JobInterviewContentButton({ openingLine, sections }: Props) {
           <Accordion type="multiple" defaultValue={["opening", "job_context"]} className="w-full">
             <AccordionItem value="opening">
               <AccordionTrigger className="text-left hover:no-underline">
-                <span className="font-medium">Ouverture</span>
+                <span className="font-medium">Ouverture, par exemple pour Monsieur Dupont</span>
               </AccordionTrigger>
               <AccordionContent>
                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
@@ -53,7 +53,7 @@ export function JobInterviewContentButton({ openingLine, sections }: Props) {
                 </p>
               </AccordionContent>
             </AccordionItem>
-            {sections.map((section) => (
+            {sections.filter((section) => section.body).map((section) => (
               <AccordionItem key={section.key} value={section.key}>
                 <AccordionTrigger className="text-left hover:no-underline">
                   <span className="flex flex-col items-start gap-0.5">

@@ -7,19 +7,20 @@ import { agencyAdminId, canSetRecruiterRole, withRole } from "@/lib/auth/permiss
 import { defaultBranding } from "@/lib/branding";
 import {
   DEMO_ACCOUNT, DEMO_IDS, defaultInterviewer, jobBrief, normalizeAgency, normalizeSession,
-  withTiming, type SessionContext,
+  withTiming, type SessionContext, identityColumns, linkColumns,
 } from "@/lib/db/helpers";
 import { query, withTransaction } from "@/lib/db/pg";
 import type {
   Agency, AgencyBranding, AgencyInvite, EndReason, InterviewConfig, InterviewEngineKind, InterviewMode,
-  DraftJobAdminRow, InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter, RecruiterRole, Report,
+  InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter, RecruiterRole, Report,
   SupportTicket, SupportTicketAdminRow, SupportTicketCategory, TranscriptRole, TranscriptTurn,
   UpdateRecruiterRoleResult,
 } from "@/lib/db/types";
 import { env } from "@/lib/env";
+import type { CandidateIdentity } from "@/lib/interview/greeting";
 import { applyFact, emptyMemory, type CandidateMemory, type FactInput } from "@/lib/interview/memory";
 import { AI_DISCLOSURE_TEMPLATE, DEFAULT_PERSONA } from "@/lib/interview/prompt";
-import { buildReportWithTranscriptEnrichment } from "@/lib/interview/report-memory";
+import { buildReportWithTranscriptEnrichment, fillEmptyReport } from "@/lib/interview/report-memory";
 import { reportDeclaredEmpty } from "@/lib/interview/report";
 import { getDemoJobFacts, type JobFacts } from "@/lib/job";
 import { syncPromptPackJobs as runPromptPackSync } from "@/lib/db/sync-prompt-pack-jobs";
@@ -373,7 +374,7 @@ export async function upsertJob(
         `update jobs set facts = $1::jsonb, title = $2, location = $3, status = $4, updated_at = $5
          where id = $6 and agency_id = $7 returning *`,
         [
-          JSON.stringify(input.facts), input.facts.job_title, input.facts.location,
+          JSON.stringify(input.facts), input.facts.job_title, input.facts.location ?? "",
           input.status ?? existing.status, t, existing.id, agencyId,
         ],
       );
@@ -385,7 +386,7 @@ export async function upsertJob(
   const { rows } = await query<Job>(
     `insert into jobs (id, agency_id, title, location, status, facts, created_at, updated_at)
      values ($1, $2, $3, $4, $5, $6::jsonb, $7, $7) returning *`,
-    [jobId, agencyId, input.facts.job_title, input.facts.location, input.status ?? "open", JSON.stringify(input.facts), t],
+    [jobId, agencyId, input.facts.job_title, input.facts.location ?? "", input.status ?? "open", JSON.stringify(input.facts), t],
   );
   await query(
     `insert into interview_configs (id, agency_id, job_id, language, voice, ai_disclosure, created_at)
@@ -403,18 +404,6 @@ export async function setJobStatus(agencyId: string, id: string, status: JobStat
   return rows[0] ?? null;
 }
 
-/** Beta draft jobs awaiting platform-admin approval (all agencies). */
-export async function listDraftJobsForAdmin(): Promise<DraftJobAdminRow[]> {
-  const { rows } = await query<DraftJobAdminRow>(
-    `select j.*, coalesce(a.name, '—') as agency_name
-     from jobs j
-     left join agencies a on a.id = j.agency_id
-     where j.status = 'draft'
-     order by j.created_at desc`,
-  );
-  return rows;
-}
-
 export async function ensureDemoScenarioJob(scenarioId?: string | null): Promise<Job | null> {
   await ensureDemoAgency();
   const scenario = scenarioId ? requireScenario(scenarioId) : null;
@@ -426,7 +415,7 @@ export async function ensureDemoScenarioJob(scenarioId?: string | null): Promise
      values ($1, $2, $3, $4, 'open', $5::jsonb, $6, $6)
      on conflict (id) do update set title = excluded.title, location = excluded.location,
        facts = excluded.facts, status = 'open', updated_at = excluded.updated_at`,
-    [ids.job, DEMO_IDS.agency, facts.job_title, facts.location, JSON.stringify(facts), t],
+    [ids.job, DEMO_IDS.agency, facts.job_title, facts.location ?? "", JSON.stringify(facts), t],
   );
   await query(
     `insert into interview_configs (id, agency_id, job_id, language, voice, ai_disclosure, created_at)
@@ -443,7 +432,9 @@ export async function publicDemoJob(): Promise<Job | null> {
 
 async function insertSession(
   job: Job,
-  input: { label?: string; email?: string | null; invited?: boolean; maxAttempts?: number } = {},
+  input: {
+    label?: string; email?: string | null; candidate?: CandidateIdentity; invited?: boolean; maxAttempts?: number;
+  } = {},
 ): Promise<InterviewSession | null> {
   const { rows: configs } = await query<{ id: string }>(
     `select id from interview_configs where job_id = $1 limit 1`,
@@ -457,6 +448,9 @@ async function insertSession(
   const session: InterviewSession = {
     id: randomUUID(), agency_id: job.agency_id, job_id: job.id, interview_config_id: configs[0].id,
     token: newToken(), candidate_label: label, candidate_email: email,
+    ...identityColumns(input.candidate),
+    // This database has neither the candidates nor the dates of the links (see lib/db/ats): they stay empty.
+    ...linkColumns(),
     invited_at: input.invited ? t : null, is_synthetic: false,
     status: "created", mode: null, engine: null, end_reason: null, live_starts: 0,
     max_attempts: maxAttempts, attempts_used: 0, memory: emptyMemory(),
@@ -485,13 +479,17 @@ async function insertSession(
 
 export async function createSession(
   agencyId: string,
-  input: { jobId: string; candidateEmail?: string; candidateLabel?: string; maxAttempts?: number },
+  input: {
+    jobId: string; candidateEmail?: string; candidateLabel?: string; candidate?: CandidateIdentity; maxAttempts?: number;
+    applicationId?: string; expiresAt?: string;
+  },
 ): Promise<InterviewSession | null> {
   const job = await getJob(agencyId, input.jobId);
   if (!job || job.status !== "open") return null;
   return insertSession(job, {
     label: input.candidateLabel,
     email: input.candidateEmail,
+    candidate: input.candidate,
     invited: Boolean(input.candidateEmail),
     maxAttempts: input.maxAttempts,
   });
@@ -765,34 +763,19 @@ export async function enrichSparseSessionReports(agencyId: string, sessionId: st
   const brief = jobBrief(job);
   const reports = await listReports(sessionId);
   let updated = 0;
-  let latestMemory = session.memory;
 
   for (const report of reports) {
     if (!reportDeclaredEmpty(report.content)) continue;
-    const attempt = report.attempt_number ?? 1;
-    const turns = await getTranscript(sessionId, attempt);
-    if (!turns.some((t) => t.role === "candidate" && t.text.trim())) continue;
-
-    const { content, memory, fromTranscript } = await buildReportWithTranscriptEnrichment({
-      session: { ...session, memory: latestMemory, end_reason: session.end_reason ?? report.content.end_reason },
-      job: brief,
-      turns,
-      endReason: (session.end_reason ?? report.content.end_reason ?? "completed") as EndReason,
-      transcriptTurns: turns.length,
-    });
-    if (!fromTranscript || reportDeclaredEmpty(content)) continue;
-
+    const turns = await getTranscript(sessionId, report.attempt_number);
+    const filled = await fillEmptyReport(session, brief, report, turns);
+    if (!filled) continue;
     await query(`update reports set content = $1::jsonb where id = $2 and agency_id = $3`, [
-      JSON.stringify(content),
+      JSON.stringify(filled.content),
       report.id,
       agencyId,
     ]);
-    latestMemory = memory;
+    if (filled.sessionMemory) await patchSession(sessionId, { memory: filled.sessionMemory });
     updated += 1;
-  }
-
-  if (updated > 0) {
-    await patchSession(sessionId, { memory: latestMemory });
   }
   return updated;
 }

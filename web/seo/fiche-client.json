@@ -106,7 +106,7 @@
     "avis": [],
     "chiffres": [
       "Entretien d'environ 5 minutes",
-      "0 note, classement ou décision automatique",
+      "0 note globale, classement ou décision automatique",
       "Audio et vidéo non enregistrés"
     ],
     "partenaires": [],
@@ -116,7 +116,7 @@
         "nom": "entretien en visio Siveva",
         "livrable": "Premier entretien mené par une IA (visage et voix), compte rendu factuel",
         "url": "/",
-        "resultat": "L'agence lit les faits déclarés et décide ; l'IA ne note pas"
+        "resultat": "L'agence lit les faits déclarés et décide ; l'IA ne donne pas de note globale"
       }
     ],
     "locales": {}

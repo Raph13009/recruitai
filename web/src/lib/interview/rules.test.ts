@@ -22,7 +22,7 @@ describe("interviewer rules", () => {
   it("follows up on vague answers and reframes off-topic ones from the job sheet", () => {
     expect(prompt).toContain("Écoute entière");
     expect(prompt).toContain("Relances contextualisées");
-    expect(prompt).toContain(job.tasks.toLowerCase());
+    expect(prompt).toContain(job.tasks!.toLowerCase());
   });
 
   it("tells the interviewer to always finish her sentence (never stop mid-phrase)", () => {
@@ -45,6 +45,8 @@ describe("JSON export", () => {
   const session: InterviewSession = {
     id: "s1", agency_id: "a1", job_id: "j1", interview_config_id: "c1", token: "secret-link",
     candidate_label: "Karim – à rappeler lundi", candidate_email: null, invited_at: null, is_synthetic: false,
+    candidate_civility: null, candidate_first_name: null, candidate_last_name: null,
+    application_id: null, expires_at: null, revoked_at: null,
     status: "completed", mode: "audio",
     engine: "gemini", end_reason: "completed", live_starts: 1, max_attempts: 1, attempts_used: 1, memory: emptyMemory(),
     recruiter_status: "to_review", recruiter_rating: null, is_favorite: false, next_action: null,
@@ -65,17 +67,17 @@ describe("JSON export", () => {
   ];
 
   it("gives the candidate their conversation without the agency's internal label", () => {
-    const data = buildInterviewExport({ session, report, transcript, audience: "candidate" });
+    const data = buildInterviewExport({ session, reports: [report], transcript, audience: "candidate" });
     const text = JSON.stringify(data);
     expect(text).not.toContain("à rappeler");
     expect(text).not.toContain("secret-link");
-    expect(data.transcript).toEqual([{ seq: 1, role: "agent", text: "Bonjour", created_at: T0 }]);
-    expect(data.report).not.toHaveProperty("candidate_label");
+    expect(data.attempts[0].transcript).toEqual([{ seq: 1, role: "agent", text: "Bonjour", created_at: T0 }]);
+    expect(data.attempts[0].report).not.toHaveProperty("candidate_label");
   });
 
   it("gives the agency everything, with no score", () => {
-    const data = buildInterviewExport({ session, report, transcript, audience: "recruiter" });
+    const data = buildInterviewExport({ session, reports: [report], transcript, audience: "recruiter" });
     expect(data.session).toMatchObject({ id: "s1", candidate_label: session.candidate_label });
-    expect(data.report).toMatchObject({ candidate_label: session.candidate_label, scoring: null });
+    expect(data.attempts[0].report).toMatchObject({ candidate_label: session.candidate_label, scoring: null });
   });
 });

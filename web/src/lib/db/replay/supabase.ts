@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/db/client";
-import type { ReplayStore } from "@/lib/db/replay/types";
-import type { InterviewRecording, RecordingConsent, TavusConversationLink } from "@/lib/db/types";
+import type { ReplayStore, ReviewedAttempt } from "@/lib/db/replay/types";
+import type { InterviewRecording, InterviewReview, RecordingConsent, TavusConversationLink } from "@/lib/db/types";
 
 const sb = () => supabaseAdmin();
 const PAGE = 1000;
@@ -11,6 +11,10 @@ function check<T>(result: { data: T; error: { message: string } | null }): T {
   if (result.error) throw new Error(result.error.message);
   return result.data;
 }
+
+const reviewed = (a: ReviewedAttempt) => ({
+  p_session: a.session_id, p_agency: a.agency_id, p_attempt: a.attempt_number, p_recruiter: a.updated_by,
+});
 
 export const supabaseReplay: ReplayStore = {
   async saveConsent(input) {
@@ -97,5 +101,19 @@ export const supabaseReplay: ReplayStore = {
   },
   async updateReport(reportId, agencyId, patch) {
     check(await sb().from("reports").update(patch).eq("id", reportId).eq("agency_id", agencyId));
+  },
+
+  async listReviews(sessionId) {
+    return check(
+      await sb().from("interview_reviews").select("*").eq("session_id", sessionId).order("attempt_number"),
+    ) as InterviewReview[];
+  },
+  async setReviewLevel(attempt, criterion, level) {
+    check(await sb().rpc("set_review_level", { ...reviewed(attempt), p_criterion: criterion, p_level: level }));
+  },
+  async saveNotes(attempt, notes, loadedVersion) {
+    return check(
+      await sb().rpc("save_review_notes", { ...reviewed(attempt), p_notes: notes, p_loaded_version: loadedVersion }),
+    ) as number | null;
   },
 };

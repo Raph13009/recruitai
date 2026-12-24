@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { CLOSED_LINK, isClosedLink } from "@/lib/ats/links";
 import { getSessionByToken, getSessionContext } from "@/lib/db";
 import { createRecording, getRecording, listConsents, listRecordings, updateRecording } from "@/lib/db/replay";
 import type { InterviewRecording, RecordingMime } from "@/lib/db/types";
@@ -26,6 +27,7 @@ export async function startRecording(
   const ctx = await getSessionContext(token);
   if (!ctx) return { error: "Lien d'entretien invalide.", status: 404 };
   const { session, job } = ctx;
+  if (isClosedLink(session)) return { error: CLOSED_LINK, status: 410 };
   const storage = replayStorage();
   if (!storage || !recordingAvailable(job)) return { error: "Enregistrement indisponible.", status: 409 };
   if (session.status !== "in_progress") return { error: "Aucun entretien en cours.", status: 409 };
@@ -54,7 +56,8 @@ export async function startRecording(
 
 async function ownRecording(token: string, id: string): Promise<InterviewRecording | null> {
   const [session, recording] = await Promise.all([getSessionByToken(token), getRecording(id)]);
-  return session && recording?.session_id === session.id ? recording : null;
+  // Not after a cancellation. After the expiry, the call that was running still ends normally.
+  return session && !session.revoked_at && recording?.session_id === session.id ? recording : null;
 }
 
 /** Notes when the first image was recorded. Returns false when there is nothing to note. */

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pieceKey, replayStorage, videoKey } from "@/lib/recording/storage";
+import { candidateFilesPrefix, pieceKey, replayStorage, videoKey } from "@/lib/recording/storage";
 
 vi.mock("server-only", () => ({}));
 
@@ -18,6 +18,31 @@ const configureS3 = (endpoint: string) => {
 };
 
 afterEach(() => vi.unstubAllEnvs());
+
+it("keeps the CVs away from the videos", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "cvs-"));
+  vi.stubEnv("RECRUITAI_DATA_DIR", dir);
+  const storage = replayStorage()!;
+  const key = `${candidateFilesPrefix("a1", "c1")}cv.pdf`;
+  const bytes = new TextEncoder().encode("%PDF-");
+  await storage.put(key, bytes, "application/pdf");
+  expect((await storage.list("cvs/a1/c1/")).map((o) => o.key)).toEqual([key]);
+  expect(await storage.list("interviews/")).toEqual([]);
+  for (const wrong of ["cvs/../store.json", "cvs/a1/../../x.pdf", "cvs/a1/c1/cv.exe", "store.json"]) {
+    await expect(storage.put(wrong, bytes, "application/pdf")).rejects.toThrow();
+    await expect(storage.get(wrong)).rejects.toThrow();
+  }
+
+  // The local stand-in for S3 has no sign-in: it must not give the CVs.
+  const local = await import("@/app/api/recordings/local/[...key]/route");
+  const ctx = { params: Promise.resolve({ key: key.split("/") }) };
+  expect((await local.GET(new Request("http://localhost/x"), ctx)).status).toBe(404);
+  expect((await local.PUT(new Request("http://localhost/x", { method: "PUT", body: "x" }), ctx)).status).toBe(404);
+  expect(await storage.get(key)).toEqual(new Uint8Array(bytes));
+  await storage.remove([key]);
+  expect(await storage.list("cvs/a1/c1/")).toEqual([]);
+  rmSync(dir, { recursive: true, force: true });
+});
 
 it("builds one folder per recording", () => {
   expect(pieceKey(rec, 1)).toBe("interviews/a1/s1/r1/parts/0001");

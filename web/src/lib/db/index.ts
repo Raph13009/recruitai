@@ -1,13 +1,14 @@
 // Single entry point for data: mock (default), private Postgres (DATABASE_URL), or Supabase Cloud.
 import "server-only";
 import { supabaseConfigured } from "@/lib/db/client";
-import { candidatePayloadOf, dashboardOf } from "@/lib/db/helpers";
+import { candidatePayloadOf, dashboardOf, readJob, withoutWrittenRules } from "@/lib/db/helpers";
 import * as mock from "@/lib/db/mock";
 import { databaseConfigured } from "@/lib/db/pg";
 import * as postgres from "@/lib/db/postgres-store";
 import * as remote from "@/lib/db/supabase-store";
-import type { CandidateSessionPayload, Job } from "@/lib/db/types";
+import type { CandidateSessionPayload, Job, Report } from "@/lib/db/types";
 import { env } from "@/lib/env";
+import { readReport } from "@/lib/interview/report";
 
 export {
   DEMO_ACCOUNT, DEMO_IDS, defaultInterviewer, durationSeconds, jobBrief, type SessionContext,
@@ -46,7 +47,6 @@ export const listSupportTicketsForRecruiter: StoreApi["listSupportTicketsForRecr
   store().listSupportTicketsForRecruiter(...a);
 export const listAllSupportTickets: StoreApi["listAllSupportTickets"] = (...a) => store().listAllSupportTickets(...a);
 export const closeSupportTicket: StoreApi["closeSupportTicket"] = (...a) => store().closeSupportTicket(...a);
-export const listDraftJobsForAdmin: StoreApi["listDraftJobsForAdmin"] = (...a) => store().listDraftJobsForAdmin(...a);
 export const updateAgencyRecruiterRole: StoreApi["updateAgencyRecruiterRole"] = (...a) => store().updateAgencyRecruiterRole(...a);
 export const updateAgency: StoreApi["updateAgency"] = (...a) => store().updateAgency(...a);
 export const updateInterviewer: StoreApi["updateInterviewer"] = (...a) => store().updateInterviewer(...a);
@@ -54,8 +54,11 @@ export const updateAgencyBranding: StoreApi["updateAgencyBranding"] = (...a) => 
 export const ensureStarterJobs: StoreApi["ensureStarterJobs"] = (...a) => store().ensureStarterJobs(...a);
 
 // Jobs
-export const listJobs: StoreApi["listJobs"] = (...a) => store().listJobs(...a);
-export const getJob: StoreApi["getJob"] = (...a) => store().getJob(...a);
+export const listJobs: StoreApi["listJobs"] = async (...a) => (await store().listJobs(...a)).map(readJob);
+export const getJob: StoreApi["getJob"] = async (...a) => {
+  const job = await store().getJob(...a);
+  return job && readJob(job);
+};
 
 /** The daily job deletes what is left if this fails, so it never blocks the caller. */
 async function deleteVideos(run: (l: typeof import("@/lib/recording/lifecycle")) => Promise<unknown>): Promise<void> {
@@ -71,11 +74,27 @@ async function withoutVideosWhenClosed(job: Job | null): Promise<Job | null> {
   return job;
 }
 
+/**
+ * The first import let the model write the base rules. An imported job that waited for its approval, or that
+ * was refused (closed), loses them when it opens. A job that is already open keeps what it runs with.
+ */
+async function opening(agencyId: string, id: string): Promise<Job | null> {
+  const job = await store().getJob(agencyId, id);
+  return job && job.status !== "open" && job.facts.job_origin === "brief_import" ? job : null;
+}
+
 /** Closing a job also deletes its videos. */
-export const upsertJob: StoreApi["upsertJob"] = async (...a) => withoutVideosWhenClosed(await store().upsertJob(...a));
+export const upsertJob: StoreApi["upsertJob"] = async (agencyId, input) => {
+  const opened = input.id && input.status === "open" && (await opening(agencyId, input.id));
+  const facts = opened ? withoutWrittenRules(input.facts) : input.facts;
+  return withoutVideosWhenClosed(await store().upsertJob(agencyId, { ...input, facts }));
+};
 /** Closing a job also deletes its videos. */
-export const setJobStatus: StoreApi["setJobStatus"] = async (...a) =>
-  withoutVideosWhenClosed(await store().setJobStatus(...a));
+export const setJobStatus: StoreApi["setJobStatus"] = async (agencyId, id, status) => {
+  const opened = status === "open" && (await opening(agencyId, id));
+  if (opened) return store().upsertJob(agencyId, { id, facts: withoutWrittenRules(opened.facts), status });
+  return withoutVideosWhenClosed(await store().setJobStatus(agencyId, id, status));
+};
 export const publicDemoJob: StoreApi["publicDemoJob"] = (...a) => store().publicDemoJob(...a);
 
 // Interviews, recruiter side
@@ -94,8 +113,12 @@ export const deleteSession: StoreApi["deleteSession"] = async (agencyId, id) => 
   return store().deleteSession(agencyId, id);
 };
 export const getTranscript: StoreApi["getTranscript"] = (...a) => store().getTranscript(...a);
-export const getReport: StoreApi["getReport"] = (...a) => store().getReport(...a);
-export const listReports: StoreApi["listReports"] = (...a) => store().listReports(...a);
+const cleanReport = (report: Report): Report => ({ ...report, content: readReport(report.content) });
+export const getReport: StoreApi["getReport"] = async (...a) => {
+  const report = await store().getReport(...a);
+  return report && cleanReport(report);
+};
+export const listReports: StoreApi["listReports"] = async (...a) => (await store().listReports(...a)).map(cleanReport);
 
 export async function getDashboard(agencyId: string) {
   await ensureStarterJobs(agencyId);

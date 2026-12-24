@@ -1,10 +1,14 @@
 import type {
-  InterviewRecording, RecordingConsent, RecordingStatus, TavusConversationLink, TranscriptTurn,
+  InterviewRecording, InterviewReview, RecordingConsent, RecordingStatus, TavusConversationLink, TranscriptTurn,
 } from "@/lib/db/types";
 import type { InterviewAnalysis } from "@/lib/interview/analysis";
+import type { CriterionKey, HumanLevel } from "@/lib/interview/criteria";
 import type { InterviewReport } from "@/lib/interview/report";
 
 export type RecordingFilter = { sessionId: string } | { jobId: string } | { statuses: RecordingStatus[] };
+
+/** The attempt that a recruiter reviews. */
+export type ReviewedAttempt = Pick<InterviewReview, "session_id" | "agency_id" | "attempt_number"> & { updated_by: string };
 
 /** Data of the interview replay. Every method throws on a database error. */
 export interface ReplayStore {
@@ -33,4 +37,10 @@ export interface ReplayStore {
   updateReport(
     reportId: string, agencyId: string, patch: { content?: InterviewReport; analysis?: InterviewAnalysis },
   ): Promise<void>;
+
+  listReviews(sessionId: string): Promise<InterviewReview[]>;
+  /** Changes one level and leaves the others. Null = back to the level of the AI. */
+  setReviewLevel(attempt: ReviewedAttempt, criterion: CriterionKey, level: HumanLevel | null): Promise<void>;
+  /** Returns the new version, or null, and changes nothing, when `loadedVersion` is no longer the saved one. */
+  saveNotes(attempt: ReviewedAttempt, notes: string, loadedVersion: number): Promise<number | null>;
 }

@@ -51,6 +51,7 @@ async function turnOffPerception(palId: string): Promise<void> {
 
 /**
  * Ensure Full + Echo PALs exist. Creating PALs does not start a billed conversation.
+ * All interviews share them, and Tavus applies a change to the calls in progress: `systemPrompt` must never vary.
  * Turns off the perception of the candidate on the Full PAL, and logs an error if Tavus refuses.
  */
 export async function ensureRecruitAiPals(systemPrompt: string): Promise<{ fullPalId: string; echoPalId: string }> {
@@ -75,7 +76,7 @@ export async function ensureRecruitAiPals(systemPrompt: string): Promise<{ fullP
     const created = await createPal({
       pal_name: FULL_NAME,
       pipeline_mode: "full",
-      system_prompt: systemPrompt.slice(0, 12_000),
+      system_prompt: systemPrompt,
       languages: ["fr"],
       disclosure_type: "always",
       default_face_id: defaultFaceId,
@@ -94,7 +95,7 @@ export async function ensureRecruitAiPals(systemPrompt: string): Promise<{ fullP
     fullPalId = created.pal_id;
   } else {
     await patchPal(fullPalId, [
-      { op: "replace", path: "/system_prompt", value: systemPrompt.slice(0, 12_000) },
+      { op: "replace", path: "/system_prompt", value: systemPrompt },
       { op: "replace", path: "/languages", value: ["fr"] },
     ]).catch(() => undefined);
     await turnOffPerception(fullPalId);

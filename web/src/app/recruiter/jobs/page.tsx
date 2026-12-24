@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { BriefcaseIcon } from "lucide-react";
+import { BriefcaseIcon, PlusIcon } from "lucide-react";
 import { PageBody, PageHeader, PageIntro, PageSkeleton } from "@/components/recruiter/page-header";
 import { JobStatusBadge } from "@/components/recruiter/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { isSupportAdmin, requireRecruiter } from "@/lib/auth/dal";
+import { requireRecruiter } from "@/lib/auth/dal";
+import { canManageJobs } from "@/lib/auth/permissions";
 import { getDashboard } from "@/lib/db";
 import { formatDateTime, formatJobSalary } from "@/lib/format";
 
@@ -29,20 +30,20 @@ export default function JobsPage() {
 async function Jobs() {
   const recruiter = await requireRecruiter();
   const { jobs } = await getDashboard(recruiter.agency.id);
-  const admin = isSupportAdmin(recruiter);
+  const newJob = canManageJobs(recruiter.role) && (
+    <Button asChild>
+      <Link href="/recruiter/jobs/new">
+        <PlusIcon /> Nouveau poste
+      </Link>
+    </Button>
+  );
 
   return (
     <>
       <PageIntro
         title="Postes"
-        description="Chaque poste correspond à un système de prompts d’entretien (contexte, objectifs, garde-fous)."
-        actions={
-          admin ? (
-            <Button asChild variant="outline">
-              <Link href="/recruiter/jobs/admin">Validation bêta</Link>
-            </Button>
-          ) : undefined
-        }
+        description="Chaque poste a sa fiche et son entretien : l’IA pose les questions, vous lisez le compte rendu."
+        actions={newJob || undefined}
       />
 
       {!jobs.length ? (
@@ -53,9 +54,12 @@ async function Jobs() {
             </EmptyMedia>
             <EmptyTitle>Aucun poste</EmptyTitle>
             <EmptyDescription>
-              Les systèmes de prompts d’entretien apparaîtront ici au prochain chargement.
+              {newJob
+                ? "Importez une fiche de poste ou collez une annonce : l’entretien est prêt en une minute."
+                : "Un responsable de l’agence doit d’abord créer un poste."}
             </EmptyDescription>
           </EmptyHeader>
+          {newJob && <EmptyContent>{newJob}</EmptyContent>}
         </Empty>
       ) : (
         <Card className="py-0">
@@ -83,13 +87,13 @@ async function Jobs() {
                     <TableCell>
                       <JobStatusBadge status={job.status} />
                     </TableCell>
-                    <TableCell className="hidden tabular-nums text-muted-foreground md:table-cell">
+                    <TableCell className="hidden max-w-[14rem] truncate tabular-nums text-muted-foreground md:table-cell">
                       {formatJobSalary(job.brief)}
                     </TableCell>
                     <TableCell className="hidden tabular-nums text-muted-foreground sm:table-cell">
                       {job.completed} terminé{job.completed > 1 ? "s" : ""} / {job.sessions}
                     </TableCell>
-                    <TableCell className="hidden text-muted-foreground lg:table-cell">{job.brief.start_date_fr}</TableCell>
+                    <TableCell className="hidden text-muted-foreground lg:table-cell">{job.brief.start_date_fr ?? "—"}</TableCell>
                     <TableCell className="hidden pr-4 text-muted-foreground lg:table-cell">{formatDateTime(job.updated_at)}</TableCell>
                   </TableRow>
                 ))}

@@ -15,7 +15,7 @@ export interface StoredObject {
   modified: Date;
 }
 
-/** Private storage for the interview videos. */
+/** Private storage for the interview videos and the CVs. */
 export interface ReplayStorage {
   uploadUrl(key: string, contentType: string, seconds: number): Promise<string>;
   playbackUrl(key: string, seconds: number): Promise<string>;
@@ -36,6 +36,17 @@ export const pieceKey = (r: Pick<InterviewRecording, "agency_id" | "session_id" 
 
 export const videoKey = (r: Pick<InterviewRecording, "agency_id" | "session_id" | "id" | "mime_type">) =>
   `${recordingPrefix(r)}video.${r.mime_type === "video/mp4" ? "mp4" : "webm"}`;
+
+/** Apart from the videos, whose cleanup and expiry never apply here. */
+export const CVS_PREFIX = "cvs/";
+
+export const candidateFilesPrefix = (agencyId: string, candidateId: string) => `${CVS_PREFIX}${agencyId}/${candidateId}/`;
+
+/** True when the storage answered that this file does not exist. */
+export function isMissingFile(err: unknown): boolean {
+  const { name, code } = (err ?? {}) as { name?: string; code?: string };
+  return name === "NoSuchKey" || name === "NotFound" || code === "ENOENT";
+}
 
 const DELETES_AT_ONCE = 20;
 
@@ -90,10 +101,10 @@ function s3Storage(settings: S3Settings): ReplayStorage {
   };
 }
 
-const SAFE_KEY = /^interviews\/[\w-]+\/[\w-]+\/[\w-]+\/(parts\/\d{4}|video\.(mp4|webm))$/;
+const SAFE_KEY = /^(interviews\/[\w-]+\/[\w-]+\/[\w-]+\/(parts\/\d{4}|video\.(mp4|webm))|cvs\/[\w-]+\/[\w-]+\/[\w-]+\.pdf)$/;
 
 function localPath(key: string): string {
-  if (!SAFE_KEY.test(key)) throw new Error("Invalid video path");
+  if (!SAFE_KEY.test(key)) throw new Error("Invalid file path");
   return dataFile(key);
 }
 
@@ -107,13 +118,14 @@ const localStorage: ReplayStorage = {
   },
   get: async (key) => new Uint8Array(await readFile(localPath(key))),
   async list(prefix) {
-    const root = dataFile(VIDEOS_PREFIX);
+    const folder = `${prefix.split("/")[0]}/`;
+    const root = dataFile(folder);
     const names = await readdir(root, { recursive: true }).catch((e: NodeJS.ErrnoException) => {
       if (e.code === "ENOENT") return [];
       throw e;
     });
     const keys = names
-      .map((name) => VIDEOS_PREFIX + name.split(path.sep).join("/"))
+      .map((name) => folder + name.split(path.sep).join("/"))
       .filter((key) => key.startsWith(prefix) && SAFE_KEY.test(key))
       .sort();
     return Promise.all(

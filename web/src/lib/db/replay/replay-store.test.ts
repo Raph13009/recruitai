@@ -136,3 +136,23 @@ it("forgets everything when the interview is deleted", async () => {
   expect(await replay.getRecording(rec.id)).toBeNull();
   expect(await replay.listConsents(sessionId)).toEqual([]);
 });
+
+it("reads a file saved before the reviews existed", async () => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const dir = mkdtempSync(`${(await import("node:os")).tmpdir()}/old-store-`);
+  const { mockDb } = await import("@/lib/db/mock");
+  writeFileSync(`${dir}/store.json`, JSON.stringify({ ...mockDb(), interview_reviews: undefined }));
+  const state = globalThis as unknown as { __recruitaiDb?: unknown };
+  const current = state.__recruitaiDb;
+  vi.stubEnv("RECRUITAI_DATA_DIR", dir);
+  vi.stubEnv("MOCK_DB_PERSIST", "true");
+  state.__recruitaiDb = undefined;
+  try {
+    expect((await db.getSession(agencyId, sessionId))?.id).toBe(sessionId);
+    expect(await replay.listReviews(sessionId)).toEqual([]);
+  } finally {
+    vi.unstubAllEnvs();
+    state.__recruitaiDb = current;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

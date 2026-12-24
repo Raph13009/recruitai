@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { fail, handleError, readJson } from "@/lib/api";
+import { CLOSED_LINK, isClosedLink } from "@/lib/ats/links";
 import { getSessionContext, markStarted } from "@/lib/db";
+import { candidateIdentity } from "@/lib/db/helpers";
 import { linkConversation, saveConsent } from "@/lib/db/replay";
 import { env } from "@/lib/env";
 import { createLiveToken } from "@/lib/gemini/token";
@@ -8,7 +10,7 @@ import { plannedExperience } from "@/lib/interview/experience";
 import { resolveAgencyVisioRuntime } from "@/lib/interview/runtime";
 import { voiceGender } from "@/lib/interview/voices";
 import { createOpenAiRealtimeSession } from "@/lib/openai/realtime-session";
-import { getPromptPack } from "@/lib/prompt-packs/registry";
+import { jobPack } from "@/lib/prompt-packs/registry";
 import { purgeSessionRecordings } from "@/lib/recording/lifecycle";
 import { CONSENT_TEXT_VERSION, currentAttempt, recordingAvailable } from "@/lib/recording/policy";
 import { isTavusQuotaError } from "@/lib/tavus/client";
@@ -33,6 +35,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
   const found = await getSessionContext(token);
   if (!found) return fail("Lien d'entretien invalide.", 404);
   const { session, job, brief, agency } = found;
+  if (isClosedLink(session)) return fail(CLOSED_LINK, 410);
   const maxAttempts = session.max_attempts ?? 1;
   const attemptsUsed = session.attempts_used ?? 0;
   if (session.status === "completed" && attemptsUsed >= maxAttempts) {
@@ -71,8 +74,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
   const interviewer = agency.interviewer;
   const runtime = resolveAgencyVisioRuntime(interviewer);
   const persona = runtime.persona;
+  const candidate = candidateIdentity(session);
   const planned = plannedExperience(interviewer);
-  const pack = getPromptPack(brief.prompt_pack_id ?? brief.scenario_id);
+  const pack = jobPack(brief);
 
   if (planned.engine === "demo") {
     await markStarted(token, "audio", "demo");
@@ -95,6 +99,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
         resume: session.status === "in_progress" ? session.memory : undefined,
         callback,
         recorded,
+        candidate,
       });
       if (callback) {
         await linkConversation({
@@ -147,6 +152,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
         voice,
         resume: resumed ? session.memory : undefined,
         recorded,
+        candidate,
       });
       await markStarted(token, "audio", "gemini");
       return Response.json({
@@ -173,6 +179,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
       voice,
       resume: resumed ? session.memory : undefined,
       recorded,
+      candidate,
     });
     await markStarted(token, "audio", "gemini");
     return Response.json({

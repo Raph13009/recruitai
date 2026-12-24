@@ -1,5 +1,6 @@
 import { fail, recruiterOr401 } from "@/lib/api";
-import { getReport, getSession, getTranscript } from "@/lib/db";
+import { getSession, getTranscript, listReports } from "@/lib/db";
+import { listReviews } from "@/lib/db/replay";
 import {
   buildInterviewCsv,
   buildInterviewExport,
@@ -17,15 +18,18 @@ export async function GET(req: Request, ctx: RouteContext<"/api/recruiter/sessio
   const { id } = await ctx.params;
   const session = await getSession(auth.recruiter.agency.id, id);
   if (!session) return fail("Entretien introuvable.", 404);
-  const [report, transcript] = await Promise.all([getReport(session.id), getTranscript(session.id)]);
+  const [reports, transcript, reviews] = await Promise.all([
+    listReports(session.id), getTranscript(session.id), listReviews(session.id),
+  ]);
+  const data = { session, reports, transcript, reviews };
   const format = parseExportFormat(new URL(req.url).searchParams.get("format"));
   const filename = exportFilename(session, format);
 
   if (format === "pdf") {
-    return fileDownload(buildInterviewPdf(session, report, transcript), filename, "application/pdf");
+    return fileDownload(buildInterviewPdf(data), filename, "application/pdf");
   }
   if (format === "csv") {
-    return fileDownload(buildInterviewCsv(session, report, transcript), filename, "text/csv; charset=utf-8");
+    return fileDownload(buildInterviewCsv(data), filename, "text/csv; charset=utf-8");
   }
-  return jsonDownload(buildInterviewExport({ session, report, transcript, audience: "recruiter" }), filename);
+  return jsonDownload(buildInterviewExport({ ...data, audience: "recruiter" }), filename);
 }

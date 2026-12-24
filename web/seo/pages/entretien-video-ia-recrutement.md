@@ -7,7 +7,7 @@ meta_description: Entretien vidéo IA pour le recrutement : visage et voix en te
 
 # Entretien vidéo IA pour le recrutement : une vraie présence face au candidat
 
-Entretien vidéo IA pour le recrutement : le candidat voit un visage, entend une voix qui réagit, et répond comme en visio avec un recruteur. Siveva range chaque réponse dans un compte rendu factuel. Votre équipe lit et décide — 0 note, classement ou décision automatique.
+Entretien vidéo IA pour le recrutement : le candidat voit un visage, entend une voix qui réagit, et répond comme en visio avec un recruteur. Siveva range chaque réponse dans un compte rendu factuel. Votre équipe lit et décide — 0 note globale, classement ou décision automatique.
 
 [Demander un devis](/contact?devis)
 
@@ -45,7 +45,7 @@ Seulement s'il l'accepte avant l'entretien. La vidéo n'est enregistrée qu'avec
 Oui, avec son accord. L'avatar se crée chez le fournisseur d'avatars à partir d'une vidéo courte et d'un consentement, puis se choisit dans les réglages. L'IA continue de se présenter comme une IA.
 
 **Qui décide après l'entretien ?**
-L'agence. L'IA ne note pas, ne classe pas et ne recommande personne. Le compte rendu sert à la décision humaine.
+L'agence. L'IA ne donne pas de note globale, ne classe pas et ne recommande personne. Le compte rendu sert à la décision humaine.
 
 ## Demander un devis
 

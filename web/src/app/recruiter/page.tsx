@@ -116,7 +116,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/recruiter">, "search
                           {job.title}
                         </Link>
                         <p className="text-xs text-muted-foreground">
-                          {job.location} · {job.completed}/{job.sessions} terminé{job.completed > 1 ? "s" : ""}
+                          {job.location && `${job.location} · `}{job.completed}/{job.sessions} terminé{job.completed > 1 ? "s" : ""}
                         </p>
                       </div>
                       <Button asChild size="sm" variant="outline">
@@ -133,7 +133,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/recruiter">, "search
                     </EmptyMedia>
                     <EmptyTitle>Pas encore de poste</EmptyTitle>
                     <EmptyDescription>
-                      Les postes issus des systèmes de prompts apparaîtront ici au prochain chargement.
+                      {manageJobs ? "Créez-en un depuis la page Postes." : "Un responsable de l’agence doit d’abord en créer un."}
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>

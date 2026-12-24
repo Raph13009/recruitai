@@ -45,7 +45,7 @@ async function Edit({ params }: Pick<PageProps<"/recruiter/jobs/[id]/edit">, "pa
       />
       <PageBody className="max-w-3xl">
         <PageIntro title={`Modifier : ${job.title}`} description="Les entretiens déjà passés gardent la fiche telle qu’elle était." />
-        <JobForm job={job} videos={videos} />
+        <JobForm key={job.updated_at} job={job} videos={videos} />
       </PageBody>
     </>
   );

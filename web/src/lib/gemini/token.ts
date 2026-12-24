@@ -2,6 +2,7 @@ import {
   ActivityHandling, GoogleGenAI, Modality, StartSensitivity, ThinkingLevel, type LiveConnectConfig,
 } from "@google/genai";
 import { env, requireEnv } from "@/lib/env";
+import type { CandidateIdentity } from "@/lib/interview/greeting";
 import type { CandidateMemory } from "@/lib/interview/memory";
 import { buildResumeNote, recordingNote } from "@/lib/interview/prompt";
 import { resolveSystemInstruction } from "@/lib/interview/system-instruction";
@@ -36,6 +37,7 @@ export async function createLiveToken(input: {
   voice: string;
   /** Set when the call restarts: what was already collected, so the interviewer resumes. */
   resume?: CandidateMemory;
+  candidate?: CandidateIdentity | null;
   /** True when the browser records this call with the candidate's agreement. */
   recorded: boolean;
 }): Promise<LiveTokenResult> {
@@ -48,7 +50,7 @@ export async function createLiveToken(input: {
     // Gemini 4 Live: keep reasoning minimal so replies stay snappy.
     thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
     systemInstruction:
-      resolveSystemInstruction(input.job, input.persona, voice) +
+      resolveSystemInstruction(input.job, input.persona, voice, input.candidate) +
       (input.resume ? buildResumeNote(input.resume) : "") +
       recordingNote(input.recorded),
     // Gemini 4 Live defaults prebuilt voices to en-US unless language_code is set.

@@ -1,4 +1,4 @@
-// Prepares the private bucket that holds the interview videos.
+// Prepares the private bucket that holds the interview videos and the CVs.
 // Usage: node --env-file=.env.local scripts/setup-replay-bucket.mjs https://siveva.com [other origin...]
 import { createHash } from "node:crypto";
 import { PutBucketCorsCommand, PutBucketLifecycleConfigurationCommand, S3Client } from "@aws-sdk/client-s3";
@@ -62,12 +62,13 @@ try {
       Bucket,
       LifecycleConfiguration: {
         Rules: [
-          { ID: "delete-interviews-after-61-days", Status: "Enabled", Filter: { Prefix: "" }, Expiration: { Days: 61 } },
+          // Only the videos: a CV lives as long as its candidate. This call replaces every earlier rule.
+          { ID: "delete-interviews-after-61-days", Status: "Enabled", Filter: { Prefix: "interviews/" }, Expiration: { Days: 61 } },
         ],
       },
     }),
   );
-  console.log("Files are deleted by the provider after 61 days.");
+  console.log("Videos are deleted by the provider after 61 days. CVs are not.");
 } catch (error) {
   console.warn(`Warning: the provider refused the 61 day rule (${error.name}). Only the daily job deletes old videos.`);
 }

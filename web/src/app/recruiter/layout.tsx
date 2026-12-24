@@ -4,6 +4,7 @@ import { AgencyBanner } from "@/components/recruiter/agency-banner";
 import { AppSidebar } from "@/components/recruiter/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { requireRecruiter } from "@/lib/auth/dal";
+import { candidatesAvailable } from "@/lib/db/ats";
 
 export const metadata = {
   title: { default: "Espace recruteur", template: "%s · Siveva" },
@@ -47,7 +48,8 @@ async function AgencyAccentLoader() {
 }
 
 async function RecruiterSidebar() {
-  return <AppSidebar recruiter={await requireRecruiter()} />;
+  const recruiter = await requireRecruiter();
+  return <AppSidebar recruiter={recruiter} candidates={candidatesAvailable()} />;
 }
 
 async function RecruiterBanner() {

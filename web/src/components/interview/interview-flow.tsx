@@ -11,9 +11,10 @@ import { useCallRecording } from "@/components/interview/use-call-recording";
 import { AgencyBanner } from "@/components/recruiter/agency-banner";
 import { Button } from "@/components/ui/button";
 import { accentVars } from "@/lib/branding";
-import { postJson, type EngineHandlers, type InterviewEngine } from "@/lib/client/engine";
+import { postJson, type EngineHandlers, type InterviewEngine, type Role } from "@/lib/client/engine";
 import { startInterview } from "@/lib/client/start-interview";
 import type { CandidateSessionPayload, EndReason } from "@/lib/db/types";
+import { askedToLeave } from "@/lib/interview/incomplete";
 import { EMPTY_PROGRESS, type InterviewProgress } from "@/lib/interview/progress";
 import { ofName } from "@/lib/interview/prompt";
 
@@ -49,6 +50,8 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   const endingRef = useRef(false);
   const everLiveRef = useRef(false);
   const micMutedRef = useRef(false);
+  /** What was said in this attempt, to know who ended the call. */
+  const saidRef = useRef<{ role: Role; text: string }[]>([]);
 
   const mic = useMicCheck();
   const { active: recording, start: startRecording, stop: stopRecording, setVoice, setMuted } = useCallRecording(token);
@@ -85,6 +88,7 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   const retry = useCallback(() => {
     endingRef.current = false;
     everLiveRef.current = false;
+    saidRef.current = [];
     setEndReason(null);
     setPhase("connecting");
     setJoinError(null);
@@ -148,14 +152,14 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
 
       const handlers: EngineHandlers = {
         onCaption: () => undefined,
-        onTurn: () => undefined,
+        onTurn: (role, text) => void saidRef.current.push({ role, text }),
         onProgress: setProgress,
         onAgentSpeaking: setAgentSpeaking,
         onCandidateSpeaking: setCandidateSpeaking,
         onVideo: setVideoActive,
         onVoiceStream: setVoice,
         onNotice: setNotice,
-        onEnded: () => void end("completed"),
+        onEnded: () => void end(askedToLeave(saidRef.current) ? "left" : "completed"),
         onError: fail,
       };
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ArrowRightIcon, BotIcon, ClockIcon, ScaleIcon, ShieldCheckIcon, VideoIcon } from "lucide-react";
 import { AgencyBrandHeader } from "@/components/interview/agency-brand-header";
 import { Button } from "@/components/ui/button";
@@ -12,19 +13,19 @@ const POINTS = [
     body: "Voix et visage générés par ordinateur. Ce n’est pas une personne réelle.",
   },
   {
-    icon: ClockIcon,
-    title: () => "Quelques minutes",
-    body: "Quelques questions sur votre expérience et vos disponibilités.",
-  },
-  {
     icon: ScaleIcon,
-    title: () => "Aucune décision automatique",
-    body: "L’IA ne note pas, ne classe pas et ne décide rien. Une personne de l’agence lit le compte rendu.",
+    title: () => "Une IA résume vos réponses",
+    body: "Le recruteur reçoit un résumé et une appréciation par critère du poste. Pas de note globale, pas de classement, aucune décision automatique : une personne de l’agence décide.",
   },
   {
     icon: ShieldCheckIcon,
     title: () => "Le texte est conservé",
-    body: "La conversation écrite est enregistrée et analysée pour aider le recruteur à la relire.",
+    body: "La conversation écrite est enregistrée et analysée. Le débit, la longueur des réponses, les hésitations et le temps de réflexion sont mesurés à titre indicatif et ne comptent dans aucun critère. Vos émotions, votre visage et le ton de votre voix ne sont jamais analysés.",
+  },
+  {
+    icon: ClockIcon,
+    title: () => "Quelques minutes",
+    body: "Quelques questions sur votre expérience et vos disponibilités.",
   },
 ] as const;
 
@@ -72,6 +73,13 @@ export function InterviewBrief({
             ))}
           </ul>
 
+          <p className="text-sm text-muted-foreground">
+            En savoir plus :{" "}
+            {/* In a new tab, so that the interview stays open. */}
+            <Link href="/confidentialite" target="_blank" className="text-foreground underline underline-offset-2">
+              confidentialité et droits
+            </Link>
+          </p>
           {!payload.recording_available && (
             <p className="text-sm text-muted-foreground">L’audio et la vidéo de cet entretien ne sont pas enregistrés.</p>
           )}

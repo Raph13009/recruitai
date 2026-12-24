@@ -1,5 +1,6 @@
 import "server-only";
 import { env, requireEnv } from "@/lib/env";
+import type { CandidateIdentity } from "@/lib/interview/greeting";
 import type { CandidateMemory } from "@/lib/interview/memory";
 import { buildResumeNote, recordingNote } from "@/lib/interview/prompt";
 import { resolveSystemInstruction } from "@/lib/interview/system-instruction";
@@ -31,13 +32,14 @@ export async function createOpenAiRealtimeSession(input: {
   /** Agency voice setting (OpenAI id like `coral`, or legacy Gemini name mapped automatically). */
   voice: string;
   resume?: CandidateMemory;
+  candidate?: CandidateIdentity | null;
   /** True when the browser records this call with the candidate's agreement. */
   recorded: boolean;
 }): Promise<OpenAiRealtimeSessionPayload> {
   const apiKey = requireEnv(env.openaiApiKey(), "OPENAI_API_KEY");
   const voice = resolveOpenAiVoice(input.voice);
   const instructions =
-    resolveSystemInstruction(input.job, input.persona, input.voice) +
+    resolveSystemInstruction(input.job, input.persona, input.voice, input.candidate) +
     (input.resume ? buildResumeNote(input.resume) : "") +
     recordingNote(input.recorded) +
     "\n\nPAROLE (obligatoire)\n" +

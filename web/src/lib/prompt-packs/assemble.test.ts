@@ -47,6 +47,10 @@ describe("prompt packs", () => {
     ]);
   });
 
+  it("does not send the notes meant for the people who maintain the pack", () => {
+    expect(assemblePromptPack("fideliance_collaborateur_comptable")!.text).not.toMatch(/\*\*(Tests|Priorité) :\*\*/);
+  });
+
   it("rejects unknown override keys and falls back to pack defaults", () => {
     const packed = assemblePromptPack("fideliance_collaborateur_comptable", "Audrey", {
       v: 1,

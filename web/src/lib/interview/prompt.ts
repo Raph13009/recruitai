@@ -1,7 +1,10 @@
+import { personalizeOpening, type CandidateIdentity } from "@/lib/interview/greeting";
 import type { CandidateMemory } from "@/lib/interview/memory";
 import type { JobBrief } from "@/lib/job";
+import { jobSheet } from "@/lib/job-sheet";
 import { voiceGender } from "@/lib/interview/voices";
-import { getPromptPack } from "@/lib/prompt-packs/registry";
+import { jobPack } from "@/lib/prompt-packs/registry";
+import { storedOpening } from "@/lib/prompt-packs/sections";
 
 export const DEFAULT_PERSONA = "Camille";
 
@@ -10,7 +13,7 @@ export const DEFAULT_PERSONA = "Camille";
  * follows the interviewer chosen by the agency.
  */
 export const AI_DISCLOSURE_TEMPLATE =
-  "Vous allez échanger avec {persona}, une IA, et non avec une personne réelle : sa voix et son visage en visio sont générés par ordinateur. L'IA pose quelques questions sur votre expérience et vos disponibilités. Elle ne note pas, ne classe pas et ne décide rien : une personne de l'agence lit le compte rendu. Le texte de la conversation est conservé. La vidéo n'est enregistrée que si vous l'acceptez.";
+  "Vous allez échanger avec {persona}, une IA, et non avec une personne réelle : sa voix et son visage en visio sont générés par ordinateur. L'IA pose quelques questions sur votre expérience et vos disponibilités. Après l'entretien, une IA résume vos réponses pour le recruteur, avec une appréciation par critère du poste : ni note globale, ni classement, ni décision automatique, ni analyse des émotions, du visage ou du ton de la voix. Une personne de l'agence lit le compte rendu et décide. Le texte de la conversation est conservé. La vidéo n'est enregistrée que si vous l'acceptez.";
 
 export const renderDisclosure = (template: string, persona: string) =>
   template.replaceAll("{persona}", persona.trim() || DEFAULT_PERSONA);
@@ -38,37 +41,28 @@ function firstQuestion(job: JobBrief): string {
 }
 
 /**
- * Short natural opening: identity + job title + first question. Spoken once.
+ * Short formal opening: greeting by name + identity + job title. Spoken once.
  * Disclosure stays on the lobby screen, not in this line.
  * Prompt packs use their pack-specific opening template.
  */
-export function buildOpeningLine(job: JobBrief, persona: string = DEFAULT_PERSONA): string {
-  const pack = getPromptPack(job.prompt_pack_id ?? job.scenario_id);
+export function buildOpeningLine(
+  job: JobBrief,
+  persona: string = DEFAULT_PERSONA,
+  candidate?: CandidateIdentity | null,
+): string {
+  const pack = jobPack(job);
   if (pack) {
-    const template = job.prompt_overrides?.opening_template?.trim() || pack.openingTemplate;
-    return template.replaceAll("{persona}", persona.trim() || "Audrey");
+    const template = storedOpening(job.prompt_overrides?.opening_template) ?? pack.openingTemplate;
+    return personalizeOpening(template.replaceAll("{persona}", persona.trim() || "Audrey"), candidate);
   }
   const title = spokenTitle(job);
   const de = /^[aeiouyàâäéèêëîïôöùûüh]/.test(title) ? "d'" : "de ";
-  return (
+  return personalizeOpening(
     `Bonjour, je suis ${persona}, votre assistante de recrutement IA. ` +
-    `Nous allons échanger pour le poste ${de}${title}. ` +
-    firstQuestion(job)
+      `Nous allons échanger pour le poste ${de}${title}. ` +
+      firstQuestion(job),
+    candidate,
   );
-}
-
-function jobSheet(job: JobBrief): string {
-  return [
-    `Agence : ${job.agency}`,
-    `Poste : ${job.job_title}`,
-    `Lieu : ${job.location}`,
-    `Contrat : ${job.contract}`,
-    `Début : le ${job.start_date_fr}`,
-    `Tâches : ${job.tasks}`,
-    `Horaires possibles : ${job.working_hours.join(" ou ")}`,
-    `Salaire : ${job.salary_note}`,
-    `Expérience : ${job.experience}`,
-  ].join("\n");
 }
 
 function selfGrammar(voice: string | undefined): string {
@@ -106,12 +100,13 @@ export function recordingNote(recorded: boolean): string {
   return `
 
 ## Enregistrement
-Cette section a priorité sur toute autre indication au sujet de l'enregistrement.
+Cette section a priorité sur toute autre indication au sujet de l'enregistrement et de l'évaluation.
 ${
     recorded
       ? "La vidéo de cet entretien, image et son, est enregistrée avec l'accord du candidat. Le recruteur peut la revoir. Elle est supprimée après 60 jours au plus, ou à la clôture du poste. Le candidat peut demander sa suppression à tout moment."
       : "La vidéo de cet entretien n'est pas enregistrée, ni l'image ni le son. Seul le texte de la conversation est conservé."
   }
+Après l'appel, une IA résume les réponses pour le recruteur avec une appréciation par critère du poste, sans note globale ni décision automatique. Le débit, la longueur des réponses, les hésitations et le temps de réflexion sont mesurés à titre indicatif et ne comptent dans aucun critère.
 N'en parle que si le candidat pose la question. Réponds alors simplement et exactement.`;
 }
 
@@ -204,15 +199,18 @@ Sur l'expérience / le fit : tu peux dire clairement si ça colle ou non avec le
 function interimObjectives(job: JobBrief, opening: string): string {
   const hours = job.working_hours;
   const firstShift = hours.length > 1 ? ` "Le premier" ou "celui du matin" désigne ${hours[0]}.` : "";
+  const goals = [
+    `Expérience (secteurs / tâches concrètes)${job.tasks ? ` liée à : ${job.tasks.toLowerCase()}` : ""}.`,
+    job.experience && `Fit critique sobre vs exigence : ${job.experience} (ça colle / un peu éloigné / débutant).`,
+    `Disponibilité (immédiat ou date${job.start_date_fr ? ` ; début fiche : ${job.start_date_fr}` : ""}).`,
+    hours.length > 0 && `Préférence d'horaires parmi ${hours.join(" ou ")}.${firstShift}`,
+    "Attentes salariales (sans négocier).",
+    "Questions du candidat.",
+  ].filter(Boolean);
 
   return `## Interview Objectives
 Premier entretien oral (~5 à 10 minutes) pour l'agence d'intérim ${job.agency}. Recueillir, si possible :
-1. Expérience (secteurs / tâches concrètes) liée à : ${job.tasks.toLowerCase()}.
-2. Fit critique sobre vs exigence : ${job.experience} (ça colle / un peu éloigné / débutant).
-3. Disponibilité (immédiat ou date ; début fiche : ${job.start_date_fr}).
-4. Préférence d'horaires parmi ${hours.join(" ou ")}.${firstShift}
-5. Attentes salariales (sans négocier).
-6. Questions du candidat.
+${goals.map((goal, i) => `${i + 1}. ${goal}`).join("\n")}
 
 ## Conversation Flow
 1. Ouverture exacte une seule fois : « ${opening} » Puis attends. Ne régénère jamais cette intro.
@@ -228,8 +226,9 @@ export function buildSystemInstruction(
   job: JobBrief,
   persona: string = DEFAULT_PERSONA,
   voice?: string,
+  candidate?: CandidateIdentity | null,
 ): string {
-  const opening = buildOpeningLine(job, persona);
+  const opening = buildOpeningLine(job, persona, candidate);
   const objectives =
     job.interview_mode === "short_leadership"
       ? leadershipObjectives(job, opening)
@@ -246,17 +245,11 @@ export function buildSystemInstruction(
   ].join("\n\n");
 }
 
-/** Compact PAL-level prompt (no job sheet) for Tavus Full Pipeline reuse across jobs. */
-export function buildTavusPalSystemPrompt(persona: string = DEFAULT_PERSONA): string {
-  return [
-    buildIdentityBlock(persona),
-    personalityBlock(),
-    behavioralRules(),
-    `## Interview Objectives
-Les objectifs précis et la fiche poste arrivent dans le contexte de chaque conversation. Suis-les sans inventer.`,
-    closingBlock(),
-    safeguards(),
-    `## Languages
-Tu parles uniquement en français.`,
-  ].join("\n\n");
-}
+/**
+ * System prompt of the Tavus profile (PAL). All interviews share that profile, and changing it also changes
+ * the calls in progress: it must stay the same for every job, agency and candidate.
+ */
+export const TAVUS_PAL_PROMPT = `Tu conduis à l'oral, en français, un premier entretien de recrutement.
+Tu es une intelligence artificielle, et tu le dis si on te le demande.
+Tes instructions complètes arrivent dans le contexte de la conversation : ton nom, tes règles, la fiche du poste, le déroulement. Suis-les exactement, et n'invente rien.
+Tu parles uniquement en français. Perception visuelle et analyse émotionnelle désactivées.`;

@@ -5,7 +5,7 @@ import { CardWall } from "@/components/site/landing/card-wall";
 const PROOF = [
   { icon: ClockIcon, label: "Environ 5 minutes" },
   { icon: MoonStarIcon, label: "À toute heure" },
-  { icon: ScaleIcon, label: "Aucune note, aucun classement" },
+  { icon: ScaleIcon, label: "Aucune note globale, aucun classement" },
 ];
 
 /** Full-height opening stage: SEO H1 for « entretien ia recrutement », brand Siveva kept dominant. */

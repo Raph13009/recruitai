@@ -132,4 +132,15 @@ export const postgresReplay: ReplayStore = {
       ],
     );
   },
+
+  // Supabase is the production database: the private Postgres schema has no `interview_reviews` table.
+  async listReviews() {
+    return [];
+  },
+  async setReviewLevel() {
+    throw new Error("Interview reviews need Supabase.");
+  },
+  async saveNotes() {
+    throw new Error("Interview reviews need Supabase.");
+  },
 };

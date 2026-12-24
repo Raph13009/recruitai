@@ -1,7 +1,7 @@
 import "server-only";
 import { mockDb, saveMockDb } from "@/lib/db/mock";
-import type { RecordingFilter, ReplayStore } from "@/lib/db/replay/types";
-import type { InterviewRecording } from "@/lib/db/types";
+import type { RecordingFilter, ReplayStore, ReviewedAttempt } from "@/lib/db/replay/types";
+import type { InterviewRecording, InterviewReview } from "@/lib/db/types";
 
 const now = () => new Date().toISOString();
 const clone = <T>(value: T): T => structuredClone(value);
@@ -11,6 +11,17 @@ const matches = (r: InterviewRecording, filter: RecordingFilter) => {
   if ("jobId" in filter) return r.job_id === filter.jobId;
   return filter.statuses.includes(r.status);
 };
+
+const isOf = (r: InterviewReview, a: ReviewedAttempt) =>
+  r.session_id === a.session_id && r.attempt_number === a.attempt_number;
+
+/** The row to change, signed by the recruiter. */
+function reviewRow(attempt: ReviewedAttempt): InterviewReview {
+  const rows = mockDb().interview_reviews;
+  let row = rows.find((r) => isOf(r, attempt));
+  if (!row) rows.push((row = { ...attempt, criteria: {}, notes: "", notes_version: 0, updated_at: now() }));
+  return Object.assign(row, { updated_by: attempt.updated_by, updated_at: now() });
+}
 
 export const mockReplay: ReplayStore = {
   async saveConsent(input) {
@@ -93,5 +104,28 @@ export const mockReplay: ReplayStore = {
     const row = mockDb().reports.find((r) => r.id === reportId && r.agency_id === agencyId);
     if (row) Object.assign(row, clone(patch));
     saveMockDb();
+  },
+
+  async listReviews(sessionId) {
+    return clone(
+      mockDb().interview_reviews
+        .filter((r) => r.session_id === sessionId)
+        .sort((a, b) => a.attempt_number - b.attempt_number),
+    );
+  },
+  async setReviewLevel(attempt, criterion, level) {
+    const { criteria } = reviewRow(attempt);
+    if (level) criteria[criterion] = level;
+    else delete criteria[criterion];
+    saveMockDb();
+  },
+  async saveNotes(attempt, notes, loadedVersion) {
+    const saved = mockDb().interview_reviews.find((r) => isOf(r, attempt));
+    if ((saved?.notes_version ?? 0) !== loadedVersion) return null;
+    const row = reviewRow(attempt);
+    row.notes = notes;
+    row.notes_version += 1;
+    saveMockDb();
+    return row.notes_version;
   },
 };

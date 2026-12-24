@@ -1,15 +1,20 @@
 import "server-only";
 import { Resend } from "resend";
+import { formatLastDay } from "@/lib/ats/expiry";
 import { resendFromAddress } from "@/lib/email/from";
 import { env } from "@/lib/env";
+import { formalGreeting, type CandidateIdentity } from "@/lib/interview/greeting";
 
 export interface InviteEmailInput {
   to: string;
   agencyName: string;
   jobTitle: string;
   interviewUrl: string;
+  candidate?: CandidateIdentity | null;
   /** How many times the candidate may take the interview (1–5). */
   maxAttempts?: number;
+  /** null for a link that does not expire. */
+  expiresAt?: string | null;
 }
 
 export type InviteEmailResult =
@@ -34,13 +39,16 @@ function attemptsHtml(maxAttempts: number): string {
 export function buildInviteEmail(input: InviteEmailInput): { subject: string; text: string; html: string } {
   const maxAttempts = Math.min(5, Math.max(1, input.maxAttempts ?? 1));
   const subject = `Invitation à l’entretien : ${input.jobTitle}`;
+  const hello = `${formalGreeting(input.candidate)},`;
+  const lastDay = input.expiresAt ? formatLastDay(input.expiresAt) : null;
   const text = [
-    `Bonjour,`,
+    hello,
     ``,
     `${input.agencyName} vous invite à passer un entretien pour le poste « ${input.jobTitle} ».`,
     ``,
     `L’entretien se fait en ligne avec une intervieweuse IA et dure environ cinq minutes.`,
     attemptsLine(maxAttempts),
+    ...(lastDay ? [`Ce lien est valable jusqu’au ${lastDay} inclus.`] : []),
     ``,
     `Ouvrez votre lien personnel :`,
     input.interviewUrl,
@@ -63,12 +71,18 @@ export function buildInviteEmail(input: InviteEmailInput): { subject: string; te
               <p style="margin:0 0 4px;font-family:system-ui,-apple-system,sans-serif;font-size:13px;letter-spacing:0.04em;text-transform:uppercase;color:#2f6b4f;">Siveva</p>
               <h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;font-weight:600;">Invitation à l’entretien</h1>
               <p style="margin:0 0 12px;font-family:system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.5;color:#3a4650;">
+                ${escapeHtml(hello)}
+              </p>
+              <p style="margin:0 0 12px;font-family:system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.5;color:#3a4650;">
                 <strong>${escapeHtml(input.agencyName)}</strong> vous invite pour le poste
                 <strong>« ${escapeHtml(input.jobTitle)} »</strong>.
               </p>
               <p style="margin:0 0 12px;font-family:system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.5;color:#3a4650;">
                 L’entretien dure environ cinq minutes, en ligne. ${attemptsHtml(maxAttempts)}
-              </p>
+              </p>${lastDay ? `
+              <p style="margin:0 0 12px;font-family:system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.5;color:#3a4650;">
+                Ce lien est valable jusqu’au <strong>${lastDay} inclus</strong>.
+              </p>` : ""}
               <p style="margin:24px 0;">
                 <a href="${escapeAttr(input.interviewUrl)}"
                    style="display:inline-block;background:#2f6b4f;color:#ffffff;text-decoration:none;font-family:system-ui,-apple-system,sans-serif;font-size:15px;font-weight:600;padding:12px 20px;border-radius:999px;">

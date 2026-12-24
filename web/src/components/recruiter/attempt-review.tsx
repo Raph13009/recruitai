@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2Icon } from "lucide-react";
+import { InfoIcon, Trash2Icon } from "lucide-react";
 import { removeAttemptVideos } from "@/app/actions/recordings";
-import { AnalysisView, type AnalysisProgress } from "@/components/recruiter/analysis-view";
+import { AnalysisView, IncompleteView, type AnalysisProgress } from "@/components/recruiter/analysis-view";
 import type { AttemptPane, AttemptReplay } from "@/components/recruiter/attempt-panes";
+import { NotesCard, type NotesDraftProps } from "@/components/recruiter/notes-card";
 import { ReplayPlayer, type Marker, type ReplayHandle } from "@/components/recruiter/replay-player";
 import { ReportView, TranscriptView } from "@/components/recruiter/report-view";
 import {
@@ -14,6 +15,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { contradictionsOf } from "@/lib/interview/contradictions";
+import { AI_LIMITS_NOTICE, criterionLabel } from "@/lib/interview/criteria";
 import type { InterviewReport } from "@/lib/interview/report";
 import { momentFor, type Moment, type ReplayState } from "@/lib/recording/moments";
 import { cn } from "@/lib/utils";
@@ -29,21 +32,26 @@ const NO_VIDEO: Record<Exclude<ReplayState, "ready" | "none">, string> = {
   failed: "La vidéo n’a pas pu être enregistrée",
 };
 
-/** One finished attempt: analysis, video, factual report, transcript. Each proof plays its moment. */
+export type ReviewedSession = { id: string; jobId: string; candidateEmail: string | null };
+
+/** One finished attempt: analysis, notes, video, factual report, transcript. Each proof plays its moment. */
 export function AttemptReview({
-  sessionId,
+  session,
   pane,
   report,
   persona,
+  notes,
 }: {
-  sessionId: string;
+  session: ReviewedSession;
   pane: AttemptPane;
   report: InterviewReport;
   persona: string;
+  notes: NotesDraftProps;
 }) {
   const player = useRef<ReplayHandle>(null);
-  const { analysis, transcript, replay } = pane;
-  const { progress, run } = useMissingAnalysis(sessionId, pane);
+  const { analysis, transcript, replay, review } = pane;
+  const { progress, run } = useMissingAnalysis(session.id, pane);
+  const attemptKey = { sessionId: session.id, attempt: pane.attempt };
 
   const moments = useMemo(
     () => new Map(transcript.map((turn) => [turn.id, momentFor(turn, replay.videos)])),
@@ -53,40 +61,72 @@ export function AttemptReview({
   const onSeek = useCallback((moment: Moment) => player.current?.play(moment), []);
 
   const markers = useMemo((): Marker[] => {
+    if (!analysis) return [];
     const items = [
-      ...(analysis?.key_points ?? []).map((p) => ({ label: p.label, evidence: p.evidence })),
-      ...(analysis?.to_check ?? []).map((c) => ({ label: `À vérifier : ${c.statement}`, evidence: c.evidence })),
+      ...contradictionsOf(analysis).map((c) => ({ label: `Contradiction : ${c.statement}`, evidence: c.evidence })),
+      ...analysis.key_points.map((p) => ({ label: p.label, evidence: p.evidence })),
+      ...(analysis.criteria ?? []).map((c) => ({ label: criterionLabel(c.key), evidence: c.evidence })),
+      ...(analysis.hard_questions ?? []).map((h) => ({ label: "Question exigeante", evidence: h.evidence })),
+      ...analysis.to_check
+        .filter((c) => c.kind !== "contradiction")
+        .map((c) => ({ label: `À vérifier : ${c.statement}`, evidence: c.evidence })),
     ];
-    return items
-      .flatMap(({ label, evidence }) => [...new Set(evidence.map((e) => e.turn_id))].map((id) => ({ label, moment: momentOf(id) })))
-      .flatMap(({ label, moment }) => (moment ? [{ ...moment, label }] : []))
+    // The same answer often proves several points: it gets one marker with all their names.
+    const labels = new Map<string, Set<string>>();
+    for (const { label, evidence } of items) {
+      for (const { turn_id } of evidence) labels.set(turn_id, (labels.get(turn_id) ?? new Set()).add(label));
+    }
+    return [...labels]
+      .flatMap(([id, names]) => {
+        const moment = momentOf(id);
+        return moment ? [{ ...moment, label: [...names].join(" · ") }] : [];
+      })
       .sort((a, b) => a.seconds - b.seconds);
   }, [analysis, momentOf]);
 
   const showVideo = replay.state !== "none";
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-      <div className={cn("min-w-0", !showVideo && "lg:col-span-2")}>
-        <AnalysisView analysis={analysis} progress={progress} onRetry={run} momentOf={momentOf} onSeek={onSeek} />
+      <div className={cn("min-w-0 space-y-6", !showVideo && "lg:col-span-2")}>
+        {pane.incomplete ? (
+          <IncompleteView jobId={session.jobId} candidateEmail={session.candidateEmail} />
+        ) : (
+          <AnalysisView
+            analysis={analysis}
+            progress={progress}
+            onRetry={run}
+            attemptKey={attemptKey}
+            speech={pane.speech}
+            review={review?.criteria}
+            momentOf={momentOf}
+            onSeek={onSeek}
+          />
+        )}
+        <NotesCard attemptKey={attemptKey} review={review} {...notes} />
       </div>
       {showVideo && (
         <div className="min-w-0 lg:sticky lg:top-20">
-          <VideoCard sessionId={sessionId} attempt={pane.attempt} replay={replay} markers={markers} player={player} />
+          <VideoCard sessionId={session.id} attempt={pane.attempt} replay={replay} markers={markers} player={player} />
         </div>
       )}
       <ReportView report={report} />
       <TranscriptView turns={transcript} persona={persona} momentOf={momentOf} onSeek={onSeek} />
+      {analysis && (
+        <p className="flex items-start gap-2 rounded-xl bg-muted/60 px-4 py-3 text-xs leading-relaxed text-muted-foreground lg:col-span-2">
+          <InfoIcon className="mt-0.5 size-3.5 shrink-0" /> {AI_LIMITS_NOTICE}
+        </p>
+      )}
     </div>
   );
 }
 
-/** Starts the analysis once when nothing produced it in time. */
+/** Starts the analysis once when nothing produced it in time, unless the interview is incomplete. */
 function useMissingAnalysis(sessionId: string, pane: AttemptPane) {
   const router = useRouter();
   const [progress, setProgress] = useState<AnalysisProgress>("waiting");
   const started = useRef(false);
   const { attempt, endedAt } = pane;
-  const missing = pane.analysis === null;
+  const missing = pane.analysis === null && !pane.incomplete;
 
   const run = useCallback(async () => {
     started.current = true;

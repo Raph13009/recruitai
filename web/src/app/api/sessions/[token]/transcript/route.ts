@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fail, readJson } from "@/lib/api";
+import { CLOSED_LINK, isClosedLink } from "@/lib/ats/links";
 import { appendTranscript, getSessionByToken } from "@/lib/db";
 import { getConversation } from "@/lib/db/replay";
 
@@ -16,6 +17,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
   const { token } = await ctx.params;
   const session = await getSessionByToken(token);
   if (!session) return fail("Lien d'entretien invalide.", 404);
+  if (isClosedLink(session)) return fail(CLOSED_LINK, 410);
   if (session.status === "completed") return fail("Entretien déjà terminé.", 409);
 
   const body = await readJson(req, bodySchema);

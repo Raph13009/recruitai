@@ -149,7 +149,9 @@ const LEGACY_TITLES = new Set([
   "Président(e) — démonstration courte",
 ]);
 
-export function isLegacyStarterJob(job: { title: string; facts: { scenario_id?: string } }): boolean {
+export function isLegacyStarterJob(job: { title: string; facts: { scenario_id?: string; job_origin?: string } }): boolean {
+  // An agency can create a job with one of these titles.
+  if (job.facts.job_origin === "brief_import") return false;
   const sid = job.facts.scenario_id;
   if (sid && (LEGACY_STARTER_SCENARIO_IDS as readonly string[]).includes(sid)) return true;
   return LEGACY_TITLES.has(job.title);

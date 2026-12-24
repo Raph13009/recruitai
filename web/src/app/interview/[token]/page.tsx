@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ClosedLink } from "@/app/interview/[token]/closed-link";
 import { InterviewFlow } from "@/components/interview/interview-flow";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isClosedLink } from "@/lib/ats/links";
 import { getSessionContext, toCandidatePayload } from "@/lib/db";
 import { plannedExperience } from "@/lib/interview/experience";
 
@@ -25,6 +27,7 @@ async function Room({ params }: Pick<PageProps<"/interview/[token]">, "params">)
   // The session, its job sheet and today's start date are read for this request only.
   await connection();
   const found = await getSessionContext(token);
+  if (found && isClosedLink(found.session)) return <ClosedLink />;
   const payload = found && (await toCandidatePayload(token, plannedExperience(found.agency.interviewer)));
   if (!payload) notFound();
   return <InterviewFlow payload={payload} />;

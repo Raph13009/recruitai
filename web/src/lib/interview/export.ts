@@ -1,9 +1,14 @@
-import type { InterviewSession, Report, TranscriptTurn } from "@/lib/db/types";
+import type { InterviewReview, InterviewSession, Report, TranscriptTurn } from "@/lib/db/types";
 import { formatDateTime, formatDuration, formatEur } from "@/lib/format";
+import { isStaleAnalysis, type AnalysisEvidence, type CriterionResult, type InterviewAnalysis } from "@/lib/interview/analysis";
+import { contradictionsOf, SAID_IN_INTERVIEW, WRITTEN_IN_CV } from "@/lib/interview/contradictions";
+import { AI_LIMITS_NOTICE, ANSWER_LABELS, changedLevel, criterionLabel, LEVEL_LABELS } from "@/lib/interview/criteria";
+import { isIncompleteInterview } from "@/lib/interview/incomplete";
 import type { InterviewReport, ReportFact } from "@/lib/interview/report";
+import { describeSpeech, measureSpeech } from "@/lib/interview/speech";
 import { formatFrDate, isIsoDate } from "@/lib/job";
 
-// Raphaël's JSON export (266f6d7): session, factual report and transcript in one file.
+// Raphaël's JSON export (266f6d7): session, factual report and transcript in one file, one part per attempt.
 // The candidate's copy leaves out what belongs to the agency (its internal label, internal ids).
 
 export type ExportFormat = "json" | "pdf" | "csv";
@@ -16,14 +21,40 @@ export function candidateReport(content: InterviewReport): Partial<InterviewRepo
   return shared;
 }
 
-export function buildInterviewExport(input: {
+type InterviewData = {
   session: InterviewSession;
-  report: Report | null;
+  reports: Report[];
+  /** Of all attempts. */
   transcript: TranscriptTurn[];
-  audience: "candidate" | "recruiter";
-  now?: Date;
-}) {
-  const { session, report, transcript, audience } = input;
+  reviews?: InterviewReview[];
+};
+
+type Attempt = {
+  number: number;
+  report: Report | null;
+  /** Null when it is missing or belongs to turns that were replaced. */
+  analysis: InterviewAnalysis | null;
+  review: InterviewReview | null;
+  turns: TranscriptTurn[];
+};
+
+/** Each attempt with only what belongs to it. */
+function attemptsOf({ reports, transcript, reviews = [] }: InterviewData): Attempt[] {
+  const numbers = new Set([...reports, ...transcript].map((row) => row.attempt_number ?? 1));
+  return [...numbers].sort((a, b) => a - b).map((number) => {
+    const isOf = (row: { attempt_number: number }) => (row.attempt_number ?? 1) === number;
+    const report = reports.find(isOf) ?? null;
+    const turns = transcript.filter(isOf);
+    const saved = report?.analysis ?? null;
+    return {
+      number, report, turns, review: reviews.find(isOf) ?? null,
+      analysis: saved && !isStaleAnalysis(saved, turns) ? saved : null,
+    };
+  });
+}
+
+export function buildInterviewExport(input: InterviewData & { audience: "candidate" | "recruiter"; now?: Date }) {
+  const { session, audience } = input;
   const forAgency = audience === "recruiter";
   return {
     exported_at: (input.now ?? new Date()).toISOString(),
@@ -39,8 +70,12 @@ export function buildInterviewExport(input: {
       completed_at: session.completed_at,
       memory: session.memory,
     },
-    report: report ? (forAgency ? report.content : candidateReport(report.content)) : null,
-    transcript: transcript.map((t) => ({ seq: t.seq, role: t.role, text: t.text, created_at: t.created_at })),
+    attempts: attemptsOf(input).map(({ number, report, analysis, review, turns }) => ({
+      attempt_number: number,
+      report: report ? (forAgency ? report.content : candidateReport(report.content)) : null,
+      ...(forAgency ? { analysis, review: review && { criteria: review.criteria, notes: review.notes } } : {}),
+      transcript: turns.map((t) => ({ seq: t.seq, role: t.role, text: t.text, created_at: t.created_at })),
+    })),
   };
 }
 
@@ -50,34 +85,72 @@ function factLine(items: ReportFact[] | ReportFact | null | undefined): string {
   return list.map((f) => f.raw).filter(Boolean).join(" · ");
 }
 
-function reportPlainLines(session: InterviewSession, report: Report | null, transcript: TranscriptTurn[]): string[] {
-  const c = report?.content;
-  const duration =
-    session.started_at && session.completed_at
-      ? Math.max(0, (Date.parse(session.completed_at) - Date.parse(session.started_at)) / 1000)
-      : c?.duration_seconds ?? null;
-  const lines: string[] = [
-    "Compte rendu d'entretien — Siveva / RecruitAI",
-    "Aucun score, aucun classement, aucune recommandation d'embauche.",
-    "",
-    `Candidat : ${session.candidate_label}`,
-    `Statut : ${session.status}`,
-    `Créé le : ${formatDateTime(session.created_at)}`,
-  ];
-  if (session.completed_at) lines.push(`Terminé le : ${formatDateTime(session.completed_at)}`);
-  if (duration !== null && Number.isFinite(duration)) lines.push(`Durée : ${formatDuration(duration)}`);
-  if (c?.job) {
-    lines.push(
-      "",
-      "Poste",
-      `Agence : ${c.job.agency}`,
-      `Intitulé : ${c.job.title}`,
-      `Lieu : ${c.job.location}`,
-      `Début : ${isIsoDate(c.job.start_date) ? formatFrDate(c.job.start_date) : c.job.start_date}`,
-      `Horaires : ${c.job.working_hours.join(" / ")}`,
-      `Salaire fiche : ${formatEur(c.job.salary_gross_hourly_eur)} brut/h`,
-    );
+const quotes = (evidence: AnalysisEvidence[]) => evidence.map((e) => `« ${e.quote} »`);
+
+/** The level to read, with the one of the AI when a recruiter changed it. */
+function levelText(criterion: CriterionResult, review: InterviewReview | null): string {
+  const changed = changedLevel(criterion, review?.criteria);
+  if (!changed) return LEVEL_LABELS[criterion.level];
+  return `${LEVEL_LABELS[changed]} (modifié par un recruteur, IA : ${LEVEL_LABELS[criterion.level]})`;
+}
+
+/** The analysis of one attempt, with the levels and the notes of the recruiters. For the agency only. */
+function analysisLines({ report, analysis, review, turns }: Attempt): string[] {
+  if (!report) return [];
+  const notes = review?.notes.trim() ? ["", "Notes du recruteur", ...review.notes.trim().split("\n")] : [];
+  if (!analysis) {
+    const missing = isIncompleteInterview(report.content, turns)
+      ? "Entretien incomplet — analyse non disponible"
+      : "Analyse non disponible pour le moment";
+    return ["", missing, ...notes];
   }
+
+  const lines = ["", "Analyse", "", "Résumé", analysis.summary.join(" ")];
+  if (analysis.criteria) {
+    lines.push("", "Critères du poste");
+    for (const criterion of analysis.criteria) {
+      lines.push(`- ${criterionLabel(criterion.key)} : ${levelText(criterion, review)}`);
+      if (criterion.justification) lines.push(criterion.justification);
+      lines.push(...quotes(criterion.evidence));
+    }
+  }
+  lines.push("", "Points clés");
+  for (const point of analysis.key_points) {
+    lines.push(`- ${point.label} : ${point.status === "covered" ? point.statement : "Non abordé"}`, ...quotes(point.evidence));
+  }
+  const contradictions = contradictionsOf(analysis);
+  if (contradictions.length) {
+    lines.push("", "Contradictions à éclaircir");
+    for (const c of contradictions) {
+      lines.push(`- ${c.statement}`);
+      if (!c.cv_quotes) lines.push(...quotes(c.evidence));
+      else {
+        lines.push(...quotes(c.evidence).map((quote) => `${SAID_IN_INTERVIEW} : ${quote}`));
+        lines.push(...c.cv_quotes.map((quote) => `${WRITTEN_IN_CV} : « ${quote} »`));
+      }
+    }
+  }
+  if (analysis.hard_questions?.length) {
+    lines.push("", "Questions exigeantes et relances");
+    for (const h of analysis.hard_questions) {
+      lines.push(`- « ${h.question.quote} »`, `${ANSWER_LABELS[h.answer]} : ${h.statement}`, ...quotes(h.evidence));
+    }
+  }
+  const unanswered = analysis.to_check.filter((c) => c.kind !== "contradiction");
+  if (unanswered.length) {
+    lines.push("", "Points à vérifier");
+    for (const c of unanswered) lines.push(`- ${c.statement}`, ...quotes(c.evidence));
+  }
+  lines.push("", "Indicateurs d'expression (mesurés, sans interprétation)");
+  for (const { label, value } of describeSpeech(measureSpeech(turns))) lines.push(`- ${label} : ${value}`);
+  return [...lines, ...notes, "", AI_LIMITS_NOTICE];
+}
+
+function attemptLines(attempt: Attempt): string[] {
+  const { number, report, turns } = attempt;
+  const c = report?.content;
+  const lines = ["", `Entretien ${number}`];
+  if (c && c.duration_seconds !== null) lines.push(`Durée : ${formatDuration(c.duration_seconds)}`);
   lines.push("", "Déclarations du candidat");
   if (c) {
     lines.push(
@@ -87,8 +160,10 @@ function reportPlainLines(session: InterviewSession, report: Report | null, tran
       `Disponibilité : ${factLine(c.declared.availability) || "—"}`,
       `Créneau : ${factLine(c.declared.shift_preference) || "—"}`,
       `Attente salariale : ${factLine(c.declared.salary_expectation) || "—"}`,
-      `Questions du candidat : ${factLine(c.declared.candidate_questions) || "—"}`,
     );
+    if (c.declared.candidate_questions.length) {
+      lines.push(`Questions du candidat : ${factLine(c.declared.candidate_questions)}`);
+    }
     if (c.points_to_review.length) {
       lines.push("", "Points à relire");
       for (const p of c.points_to_review) lines.push(`- ${p}`);
@@ -99,32 +174,49 @@ function reportPlainLines(session: InterviewSession, report: Report | null, tran
   } else {
     lines.push("Pas encore de compte rendu structuré.");
   }
-  if (transcript.length) {
+  lines.push(...analysisLines(attempt));
+  if (turns.length) {
     lines.push("", "Transcription");
-    for (const t of transcript) {
-      const who = t.role === "agent" ? "IA" : t.role === "candidate" ? "Candidat" : t.role;
-      lines.push(`[${who}] ${t.text}`);
-    }
+    for (const t of turns) lines.push(`[${t.role === "agent" ? "IA" : "Candidat"}] ${t.text}`);
   }
   return lines;
 }
 
-/** CSV UTF-8 with BOM — opens cleanly in Excel. */
-export function buildInterviewCsv(
-  session: InterviewSession,
-  report: Report | null,
-  transcript: TranscriptTurn[],
-): string {
+function reportPlainLines(data: InterviewData): string[] {
+  const { session } = data;
+  const attempts = attemptsOf(data);
+  const job = attempts.findLast((a) => a.report)?.report?.content.job;
+  const lines: string[] = [
+    "Compte rendu d'entretien — Siveva / RecruitAI",
+    "Aucun score, aucun classement, aucune recommandation d'embauche.",
+    "",
+    `Candidat : ${session.candidate_label}`,
+    `Statut : ${session.status}`,
+    `Créé le : ${formatDateTime(session.created_at)}`,
+  ];
+  if (session.completed_at) lines.push(`Terminé le : ${formatDateTime(session.completed_at)}`);
+  if (job) {
+    lines.push(
+      "",
+      "Poste",
+      `Agence : ${job.agency}`,
+      `Intitulé : ${job.title}`,
+      `Lieu : ${job.location ?? "—"}`,
+      `Début : ${job.start_date && isIsoDate(job.start_date) ? formatFrDate(job.start_date) : job.start_date ?? "—"}`,
+      `Horaires : ${job.working_hours.join(" / ") || "—"}`,
+      `Salaire fiche : ${job.salary_gross_hourly_eur ? `${formatEur(job.salary_gross_hourly_eur)} brut/h` : (job.salary_note ?? "—")}`,
+    );
+  }
+  if (!attempts.length) lines.push("", "Pas encore de compte rendu structuré.");
+  return [...lines, ...attempts.flatMap(attemptLines)];
+}
+
+function attemptRows({ number, report, analysis, review, turns }: Attempt): string[][] {
   const c = report?.content;
-  const rows: string[][] = [
-    ["champ", "valeur"],
-    ["candidat", session.candidate_label],
-    ["statut", session.status],
-    ["cree_le", session.created_at],
-    ["termine_le", session.completed_at ?? ""],
-    ["agence", c?.job.agency ?? ""],
-    ["poste", c?.job.title ?? ""],
-    ["lieu", c?.job.location ?? ""],
+  return [
+    [],
+    ["entretien", String(number)],
+    ["duree_secondes", String(c?.duration_seconds ?? "")],
     ["prenom_declare", factLine(c?.declared.name)],
     ["experience", factLine(c?.declared.experience_sector)],
     ["taches", factLine(c?.declared.experience_tasks)],
@@ -134,29 +226,46 @@ export function buildInterviewCsv(
     ["questions_candidat", factLine(c?.declared.candidate_questions)],
     ["points_a_relire", (c?.points_to_review ?? []).join(" | ")],
     ["non_recueilli", (c?.not_collected ?? []).join(" | ")],
+    ["resume_ia", analysis?.summary.join(" ") ?? ""],
+    ...(analysis?.criteria ?? []).map((criterion) => [criterionLabel(criterion.key), levelText(criterion, review)]),
+    ["notes_recruteur", review?.notes ?? ""],
+    [],
+    ["seq", "role", "texte", "horodatage"],
+    ...turns.map((t) => [String(t.seq), t.role, t.text, t.created_at]),
   ];
-  rows.push([], ["seq", "role", "texte", "horodatage"]);
-  for (const t of transcript) {
-    rows.push([String(t.seq), t.role, t.text, t.created_at]);
-  }
+}
+
+/** CSV UTF-8 with BOM — opens cleanly in Excel. */
+export function buildInterviewCsv(data: InterviewData): string {
+  const { session } = data;
+  const attempts = attemptsOf(data);
+  const job = attempts.findLast((a) => a.report)?.report?.content.job;
+  const rows: string[][] = [
+    ["champ", "valeur"],
+    ["candidat", session.candidate_label],
+    ["statut", session.status],
+    ["cree_le", session.created_at],
+    ["termine_le", session.completed_at ?? ""],
+    ["agence", job?.agency ?? ""],
+    ["poste", job?.title ?? ""],
+    ["lieu", job?.location ?? ""],
+    ...attempts.flatMap(attemptRows),
+  ];
   const escape = (cell: string) => `"${cell.replaceAll('"', '""')}"`;
   return `\uFEFF${rows.map((r) => r.map((c) => escape(c ?? "")).join(";")).join("\n")}`;
 }
 
 /** Minimal PDF (Helvetica + WinAnsi) for a readable compte rendu without extra deps. */
-export function buildInterviewPdf(
-  session: InterviewSession,
-  report: Report | null,
-  transcript: TranscriptTurn[],
-): Uint8Array {
-  const lines = reportPlainLines(session, report, transcript);
+export function buildInterviewPdf(data: InterviewData): Uint8Array {
+  const lines = reportPlainLines(data);
   const wrapped: string[] = [];
   for (const line of lines) {
     if (!line) {
       wrapped.push("");
       continue;
     }
-    const words = line.split(/\s+/);
+    // A longer word, such as a link in the notes, would leave the page.
+    const words = line.split(/\s+/).flatMap((w) => w.match(/.{1,92}/gu) ?? []);
     let current = "";
     for (const w of words) {
       const next = current ? `${current} ${w}` : w;
@@ -241,7 +350,7 @@ function pdfEscape(s: string): string {
 /** Map common French (and a few other) Unicode letters to WinAnsi single bytes. */
 function toWinAnsi(input: string): string {
   let out = "";
-  for (const ch of input) {
+  for (const ch of input.normalize("NFC")) {
     const code = ch.codePointAt(0)!;
     if (code < 128) {
       out += ch;

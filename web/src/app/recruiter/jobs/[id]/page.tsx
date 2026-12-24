@@ -1,13 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { LockIcon, MessagesSquareIcon, UnlockIcon } from "lucide-react";
+import { LockIcon, MessagesSquareIcon, PencilIcon, UnlockIcon } from "lucide-react";
 import { changeJobStatus } from "@/app/actions/jobs";
+import { BoardSkeleton, JobCandidates } from "@/components/recruiter/candidates/board-section";
 import { CloseJobButton } from "@/components/recruiter/close-job-button";
 import { InviteCandidate } from "@/components/recruiter/invite-candidate";
+import { JobFactsList } from "@/components/recruiter/job-facts";
 import { JobInterviewContentButton } from "@/components/recruiter/job-interview-content";
+import { JobPrompt } from "@/components/recruiter/job-prompt";
 import { JobTitleInline } from "@/components/recruiter/job-title-inline";
+import { KeyPointsForm } from "@/components/recruiter/key-points-form";
 import { PageBody, PageHeader, PageIntro, PageSkeleton } from "@/components/recruiter/page-header";
+import { ScrollToAnchor } from "@/components/recruiter/scroll-to-anchor";
 import { SessionsTable } from "@/components/recruiter/sessions-table";
 import { JobStatusBadge } from "@/components/recruiter/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -16,15 +21,19 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { canManageJobs } from "@/lib/auth/permissions";
-import { isSupportAdmin, requireRecruiter } from "@/lib/auth/dal";
+import { requireRecruiter } from "@/lib/auth/dal";
 import { getAgency, getJob, jobBrief, listSessions } from "@/lib/db";
-import { formatJobSalary } from "@/lib/format";
+import { candidatesAvailable } from "@/lib/db/ats";
+import { keyPointsFor } from "@/lib/interview/key-points";
 import { DEFAULT_PERSONA } from "@/lib/interview/prompt";
+import { personalizeOpening, type CandidateIdentity } from "@/lib/interview/greeting";
 import { loadPackSectionSnapshots } from "@/lib/prompt-packs/assemble";
-import { getPromptPack } from "@/lib/prompt-packs/registry";
+import { jobPack } from "@/lib/prompt-packs/registry";
 import { countJobVideos } from "@/lib/recording/lifecycle";
 
 export const metadata = { title: "Poste" };
+
+const EXAMPLE_CANDIDATE: CandidateIdentity = { civility: "monsieur", first_name: null, last_name: "Dupont" };
 
 export default function JobPage({ params }: PageProps<"/recruiter/jobs/[id]">) {
   return (
@@ -50,27 +59,17 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
   if (!job) notFound();
   const brief = jobBrief(job);
   const open = job.status === "open";
-  const draft = job.status === "draft";
   const manageJobs = canManageJobs(recruiter.role);
-  const platformAdmin = isSupportAdmin(recruiter);
+  const imported = job.facts.job_origin === "brief_import";
+  const keyPoints = keyPointsFor(job.facts);
 
-  const packId = brief.prompt_pack_id ?? brief.scenario_id;
-  const pack = getPromptPack(packId);
+  const pack = jobPack(brief);
   const persona = agency?.interviewer?.persona_name?.trim() || DEFAULT_PERSONA;
-  const snapshot = pack ? loadPackSectionSnapshots(pack, brief.prompt_overrides) : null;
+  // Owners get the editor instead.
+  const snapshot = pack && !manageJobs ? loadPackSectionSnapshots(pack, brief.prompt_overrides) : null;
   const openingLine = snapshot
-    ? snapshot.openingTemplate.replaceAll("{persona}", persona)
+    ? personalizeOpening(snapshot.openingTemplate.replaceAll("{persona}", persona), EXAMPLE_CANDIDATE)
     : "";
-
-  const facts: [string, string][] = [
-    ["Lieu", brief.location],
-    ["Contrat", brief.contract],
-    ["Début", brief.start_date_fr],
-    ["Horaires", brief.working_hours.join(" ou ")],
-    ["Salaire", formatJobSalary(brief)],
-    ["Tâches", brief.tasks],
-    ["Expérience", brief.experience],
-  ];
 
   return (
     <>
@@ -81,46 +80,48 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
         description={
           <span className="flex flex-wrap items-center gap-2">
             <JobStatusBadge status={job.status} />
-            <span>{job.location}</span>
+            {job.location && <span>{job.location}</span>}
             {brief.disclaimer && <Badge variant="outline">fictif</Badge>}
-            {draft && <Badge variant="outline">bêta · en attente</Badge>}
           </span>
         }
         actions={
-          manageJobs && open ? (
-            <CloseJobButton jobId={job.id} videos={videos} />
-          ) : manageJobs && !draft ? (
-            <form action={changeJobStatus}>
-              <input type="hidden" name="id" value={job.id} />
-              <input type="hidden" name="status" value="open" />
-              <Button type="submit">
-                <UnlockIcon /> Ouvrir le poste
-              </Button>
-            </form>
-          ) : manageJobs && draft && platformAdmin ? (
-            <Button asChild>
-              <Link href="/recruiter/jobs/admin">Valider dans l’admin</Link>
-            </Button>
+          manageJobs ? (
+            <>
+              {!open && (
+                <form action={changeJobStatus}>
+                  <input type="hidden" name="id" value={job.id} />
+                  <input type="hidden" name="status" value="open" />
+                  <Button type="submit">
+                    <UnlockIcon /> Ouvrir le poste
+                  </Button>
+                </form>
+              )}
+              {job.status !== "closed" && <CloseJobButton jobId={job.id} videos={videos} />}
+            </>
           ) : undefined
         }
       />
 
-      {draft && (
-        <Alert>
-          <LockIcon />
-          <AlertDescription>
-            Poste créé en brouillon (bêta). Il reste fermé aux candidats jusqu’à validation par
-            l’équipe Siveva.
-          </AlertDescription>
-        </Alert>
+      {candidatesAvailable() ? (
+        <section aria-labelledby="candidats" className="min-w-0 space-y-4">
+          <h2 id="candidats" className="text-lg font-medium">Candidats</h2>
+          <Suspense fallback={<BoardSkeleton />}>
+            <JobCandidates job={{ id: job.id, open }} />
+            <ScrollToAnchor id="inviter" />
+          </Suspense>
+        </section>
+      ) : (
+        <ScrollToAnchor id="inviter" />
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(16rem,1fr)]">
         <div className="min-w-0 space-y-6">
           <Card id="inviter" className="scroll-mt-20">
             <CardHeader>
-              <CardTitle className="text-lg">Nouveau candidat</CardTitle>
-              <CardDescription>Créez un lien, puis envoyez-le par e-mail ou copiez-le.</CardDescription>
+              <CardTitle className="text-lg">Inviter à l’entretien IA</CardTitle>
+              <CardDescription>
+                Ajoutez le candidat et créez son lien en une étape, puis envoyez-le par e-mail ou copiez-le.
+              </CardDescription>
             </CardHeader>
             <CardContent>
               {open ? (
@@ -129,9 +130,8 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
                 <Alert>
                   <LockIcon />
                   <AlertDescription>
-                    {draft
-                      ? "En attente de validation admin — pas encore d’invitations possibles."
-                      : "Ce poste n’accepte pas de nouveaux entretiens. Ouvrez-le pour inviter un candidat."}
+                    Ce poste n’accepte pas de nouveaux entretiens.{" "}
+                    {manageJobs ? "Ouvrez-le pour inviter un candidat." : "Un responsable peut l’ouvrir."}
                   </AlertDescription>
                 </Alert>
               )}
@@ -159,12 +159,38 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
                       <MessagesSquareIcon />
                     </EmptyMedia>
                     <EmptyTitle>Aucun entretien</EmptyTitle>
-                    <EmptyDescription>Ajoutez un candidat ci-dessus pour démarrer.</EmptyDescription>
+                    <EmptyDescription>
+                      {open ? "Invitez un candidat ci-dessus pour démarrer." : "Le poste n’est pas ouvert."}
+                    </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               )}
             </CardContent>
           </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Points clés</CardTitle>
+              <CardDescription>
+                {job.facts.key_points || imported
+                  ? "L’intervieweur interroge le candidat sur chacun de ces points."
+                  : "Les points relevés dans les comptes rendus. Enregistrez votre propre liste pour que l’intervieweur la suive."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {manageJobs ? (
+                <KeyPointsForm jobId={job.id} initial={keyPoints} />
+              ) : (
+                <ul className="list-disc space-y-1 pl-5 text-sm">
+                  {keyPoints.map((point) => (
+                    <li key={point}>{point}</li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          {manageJobs && <JobPrompt jobId={job.id} brief={brief} persona={persona} />}
         </div>
 
         <Card className="h-fit space-y-0 lg:sticky lg:top-20">
@@ -173,14 +199,14 @@ async function JobDetail({ params }: Pick<PageProps<"/recruiter/jobs/[id]">, "pa
             <CardDescription>La seule source d’information de l’intervieweur.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <dl className="divide-y text-sm">
-              {facts.map(([label, value]) => (
-                <div key={label} className="grid grid-cols-[6.5rem_1fr] gap-3 py-2.5">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="[overflow-wrap:anywhere]">{value}</dd>
-                </div>
-              ))}
-            </dl>
+            <JobFactsList brief={brief} />
+            {manageJobs && imported && (
+              <Button asChild variant="outline" size="sm" className="w-full">
+                <Link href={`/recruiter/jobs/${job.id}/edit`}>
+                  <PencilIcon /> Modifier la fiche
+                </Link>
+              </Button>
+            )}
             {snapshot && (
               <JobInterviewContentButton openingLine={openingLine} sections={snapshot.sections} />
             )}

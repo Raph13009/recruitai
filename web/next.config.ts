@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
+  // Approval e-mails of the beta link to a page that no longer exists.
+  redirects: async () => [{ source: "/recruiter/jobs/admin", destination: "/recruiter/jobs", permanent: false }],
   // Branding banners go up to 2 MB; the 1 MB default would reject them.
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   turbopack: {

@@ -1,6 +1,8 @@
 import { after } from "next/server";
 import { z } from "zod";
 import { fail, readJson } from "@/lib/api";
+import { interviewEnded } from "@/lib/ats/candidates";
+import { CLOSED_LINK, isClosedLink } from "@/lib/ats/links";
 import { completeSession, getSessionByToken } from "@/lib/db";
 import { analyzeWhenReady } from "@/lib/interview/analysis-service";
 import { candidateReport } from "@/lib/interview/export";
@@ -18,12 +20,14 @@ export async function POST(req: Request, ctx: RouteContext<"/api/sessions/[token
   const { token } = await ctx.params;
   const session = await getSessionByToken(token);
   if (!session) return fail("Lien d'entretien invalide.", 404);
+  if (isClosedLink(session)) return fail(CLOSED_LINK, 410);
 
   const body = await readJson(req, bodySchema);
   if ("error" in body) return body.error;
 
   const report = await completeSession(token, body.data.reason ?? "left", body.data.mode);
   if (!report) return fail("Poste introuvable.", 404);
+  await interviewEnded(session);
   // A repeated call must not pay for the same analysis again.
   if (!report.analysis) {
     after(() =>

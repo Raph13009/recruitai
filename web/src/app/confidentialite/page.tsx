@@ -12,15 +12,27 @@ const SECTIONS: { title: string; body: string[] }[] = [
     body: [
       "Le texte de la conversation entre le candidat et l’intervieweur IA, et les informations déclarées par le candidat (expérience, disponibilité, créneau, attente salariale, questions), avec ses propres mots.",
       "La vidéo de l’entretien, image et son, seulement si le candidat l’accepte avant l’appel et active sa caméra. Le choix du candidat est conservé avec sa date.",
-      "Une analyse du texte pour aider le recruteur à relire : un résumé, les sujets abordés et les points à vérifier, avec les citations du candidat.",
-      "Un repère interne choisi par le recruteur pour retrouver l’entretien. Le nom complet n’est pas nécessaire.",
+      "Une analyse du texte par une IA pour aider le recruteur à relire : un résumé, les sujets abordés, les points à vérifier, les contradictions éventuelles, y compris avec le CV quand il y en a un, et une appréciation pour chacun des quatre critères du poste (pertinence métier, précision, exemples concrets, cohérence avec les attendus), avec les citations du candidat.",
+      "Les appréciations qu’un recruteur a modifiées et ses notes sur l’entretien.",
+      "La civilité, le nom, le prénom et l’e-mail du candidat, saisis par le recruteur pour l’inviter et pour que l’intervieweur le salue correctement.",
+    ],
+  },
+  {
+    title: "Candidats et CV",
+    body: [
+      "L’agence conserve une fiche par candidat : civilité, nom, prénom, e-mail, téléphone, postes concernés et étape du recrutement. Quand elle importe un CV, le fichier est gardé dans un espace privé, avec son contenu professionnel : expériences, formation, compétences et langues.",
+      "Le CV est lu par Google (Gemini), qui en extrait ces informations. Siveva ne reprend pas la photo, l’âge, la nationalité, l’adresse ni la situation familiale, même quand le CV les indique. Le fichier d’origine, lui, reste tel que le candidat l’a écrit.",
+      "Une IA compare ensuite le contenu professionnel du CV avec la fiche du poste, sans le nom ni les coordonnées. Elle indique une correspondance forte, moyenne ou faible, avec les passages du CV et les points à vérifier. C’est une aide à la lecture : une personne de l’agence décide, et aucun candidat n’est écarté automatiquement.",
+      "Après un entretien, si l’agence avait déjà le CV du candidat, l’IA le compare aussi avec ce qui a été dit, toujours sans le nom ni les coordonnées. Elle signale au recruteur les points qui ne concordent pas, par exemple une durée d’expérience différente, avec les mots du candidat et ceux du CV. Elle ne juge pas la sincérité : c’est un point à éclaircir ensemble.",
+      "Sans nouveau contact pendant 2 ans, la fiche, les CV, les entretiens, les comptes rendus et les vidéos sont supprimés automatiquement.",
+      "Le candidat peut demander à l’agence à consulter, corriger ou supprimer ses données à tout moment. L’agence peut effacer définitivement tout ce qui le concerne depuis son espace.",
     ],
   },
   {
     title: "Ce qui n’est pas conservé",
     body: [
       "Sans l’accord du candidat, ou sans caméra, ni l’image ni le son de l’entretien ne sont enregistrés. L’entretien se déroule de la même façon.",
-      "L’image du candidat n’est jamais analysée : ni visage, ni expression, ni émotion.",
+      "L’image et le ton de la voix du candidat ne sont jamais analysés : ni visage, ni expression, ni posture, ni émotion, ni personnalité.",
     ],
   },
   {
@@ -34,9 +46,10 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "Services qui traitent la conversation",
     body: [
+      "Le nom et la civilité saisis par l’agence sont transmis au service qui assure l’appel, pour saluer le candidat.",
       "Pendant l’appel, la voix du candidat est envoyée en temps réel à Google (Gemini Live) pour produire les réponses vocales de l’intervieweur.",
       "Quand la visio est assurée par Tavus, la voix du candidat est envoyée en temps réel à Tavus, qui produit les réponses, le visage de l’intervieweur et la transcription.",
-      "Après l’appel, le texte de la conversation est envoyé à Google (Gemini) pour préparer le compte rendu et l’analyse.",
+      "Après l’appel, le texte de la conversation est envoyé à Google (Gemini) pour préparer le compte rendu et l’analyse, avec le contenu professionnel du CV quand l’agence en a un.",
       "Quand la visio est assurée par LiveAvatar, la voix de l’intervieweur est envoyée à ce service (HeyGen) qui génère la vidéo du visage synchronisé. La voix du candidat n’est pas envoyée à ce service.",
       "Les clés d’accès à ces services restent sur le serveur ; le navigateur ne reçoit que des jetons de courte durée.",
     ],
@@ -44,7 +57,8 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "Ce que l’IA ne fait pas",
     body: [
-      "Elle ne note pas, ne classe pas, ne compare pas les candidats et ne prend aucune décision. Les champs de score, de classement et de recommandation sont vides par conception.",
+      "Elle ne donne pas de note globale, ne classe pas, ne compare pas les candidats, ne recommande personne et ne prend aucune décision. Un recruteur lit l’analyse, peut changer chaque appréciation, et décide.",
+      "Elle ne tire aucune conclusion du débit de parole, de la longueur des réponses, des hésitations ou du temps de réflexion. Ces mesures, calculées à partir du texte et des horaires de la transcription, sont montrées au recruteur à titre indicatif et ne comptent dans aucun critère.",
       "Elle ne pose pas de question sur l’âge, l’origine, la santé, la situation familiale ou les papiers.",
       "Elle se présente comme une IA, et le dit si on lui demande.",
     ],

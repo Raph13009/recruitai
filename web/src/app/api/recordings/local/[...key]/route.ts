@@ -1,4 +1,4 @@
-import { replayStorage } from "@/lib/recording/storage";
+import { VIDEOS_PREFIX, replayStorage } from "@/lib/recording/storage";
 import { env } from "@/lib/env";
 
 type Context = { params: Promise<{ key: string[] }> };
@@ -7,10 +7,16 @@ const notFound = () => new Response("Not found", { status: 404 });
 /** Stand-in for the S3 bucket in local development. It does not exist in production. */
 const localStorage = () => (env.isProduction() || env.replayStorage() ? null : replayStorage());
 
+/** The address of a file, or null: this route has no sign-in, so it only knows the videos. */
+const videoFile = async (ctx: Context) => {
+  const key = (await ctx.params).key.join("/");
+  return key.startsWith(VIDEOS_PREFIX) ? key : null;
+};
+
 export async function PUT(req: Request, ctx: Context) {
   const storage = localStorage();
-  if (!storage) return notFound();
-  const key = (await ctx.params).key.join("/");
+  const key = await videoFile(ctx);
+  if (!storage || !key) return notFound();
   try {
     await storage.put(key, new Uint8Array(await req.arrayBuffer()), req.headers.get("content-type") ?? "");
   } catch {
@@ -21,8 +27,8 @@ export async function PUT(req: Request, ctx: Context) {
 
 export async function GET(req: Request, ctx: Context) {
   const storage = localStorage();
-  if (!storage) return notFound();
-  const key = (await ctx.params).key.join("/");
+  const key = await videoFile(ctx);
+  if (!storage || !key) return notFound();
   const bytes = await storage.get(key).catch(() => null);
   if (!bytes) return notFound();
 

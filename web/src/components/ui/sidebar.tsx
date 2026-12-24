@@ -161,7 +161,9 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const { state, openMobile, setOpenMobile } = useSidebar()
+  // Not the value of the provider: the sidebar can hydrate after it, and must first match the HTML of the server.
+  const isMobile = useIsMobile()
 
   if (collapsible === "none") {
     return (

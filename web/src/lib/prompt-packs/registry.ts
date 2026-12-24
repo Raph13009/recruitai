@@ -1,4 +1,5 @@
-import { getDemoJobFacts, type JobFacts } from "@/lib/job";
+import { getDemoJobFacts, type JobBrief, type JobFacts } from "@/lib/job";
+import { generatedPack } from "@/lib/prompt-packs/generated";
 
 /**
  * Catalog of interview system-prompt packs.
@@ -18,6 +19,8 @@ export type PromptPackMeta = {
   openingTemplate: string;
   /** Subjects that the analysis looks for. They match the interview objectives of the pack. */
   keyPoints: string[];
+  /** Set for a job created by an agency: its sheet, which the base rules are completed with. */
+  jobSheet?: string;
 };
 
 export const PROMPT_PACKS: PromptPackMeta[] = [
@@ -28,9 +31,9 @@ export const PROMPT_PACKS: PromptPackMeta[] = [
     location: "Baulne (91)",
     agencyLabel: "Fideliance",
     openingTemplate:
-      "Bonjour, je suis {persona}, une intelligence artificielle qui conduit un premier " +
-      "entretien de présélection pour Fideliance, pour le poste de collaborateur comptable " +
-      "à Baulne. Comment puis-je vous appeler ?",
+      "Bonjour. Je suis {persona}, une intelligence artificielle, et je conduis au nom de Fideliance " +
+      "votre premier entretien pour le poste de collaborateur comptable à Baulne. " +
+      "Je vous remercie de votre disponibilité. Comment souhaitez-vous que je m’adresse à vous ?",
     keyPoints: [
       "Motivation pour le poste", "Formation en comptabilité", "Expérience en structure comparable",
       "Relation client", "Rigueur et organisation", "Pack Office", "CEGID", "Disponibilité",
@@ -51,6 +54,12 @@ export function listPromptPacks(): PromptPackMeta[] {
 export function getPromptPack(id: string | null | undefined): PromptPackMeta | undefined {
   if (!id) return undefined;
   return byId.get(id);
+}
+
+/** The pack that drives the interviews of a job, or undefined for the built-in prompt. */
+export function jobPack(job: JobBrief): PromptPackMeta | undefined {
+  if (job.job_origin === "brief_import") return generatedPack(job);
+  return getPromptPack(job.prompt_pack_id ?? job.scenario_id);
 }
 
 export function resolvePromptPackId(scenarioId: string | null | undefined): string | undefined {

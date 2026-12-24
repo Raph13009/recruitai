@@ -1,120 +1,156 @@
 "use client";
 
-import { useActionState, useId, useRef, useState } from "react";
-import { Loader2Icon, SparklesIcon, UploadIcon } from "lucide-react";
-import { EMPTY_FORM } from "@/app/actions/form-state";
-import { createJobFromBriefPdf } from "@/app/actions/jobs";
+import { unstable_rethrow } from "next/navigation";
+import { useActionState, useRef, useState } from "react";
+import { ClipboardPasteIcon, FileTextIcon, Loader2Icon, SparklesIcon, UploadIcon } from "lucide-react";
+import { EMPTY_FORM, type FormState } from "@/app/actions/form-state";
+import { createJobFromBrief } from "@/app/actions/jobs";
+import { keepForm } from "@/components/recruiter/keep-form";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldError } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { MAX_BRIEF_TEXT, MAX_PDF_BYTES, MIN_BRIEF_TEXT } from "@/lib/job-limits";
 import { cn } from "@/lib/utils";
 
-/** Nouveau poste bêta : import PDF → brouillon en attente de validation admin. */
+const isPdf = (file: File) => file.type.includes("pdf") || file.name.toLowerCase().endsWith(".pdf");
+
+/** A lost connection must not replace the page, and what was pasted with it. */
+async function create(previous: FormState, data: FormData): Promise<FormState> {
+  try {
+    return await createJobFromBrief(previous, data);
+  } catch (err) {
+    unstable_rethrow(err); // The redirection to the new job.
+    return { error: "La connexion a été interrompue. Vérifiez dans « Postes » si le poste a été créé avant de réessayer." };
+  }
+}
+
+/** New job from a PDF or a pasted text. Both give the same result. */
 export function JobFromBriefForm() {
-  const [state, action, pending] = useActionState(createJobFromBriefPdf, EMPTY_FORM);
-  const [pdfName, setPdfName] = useState<string | null>(null);
+  const [state, action, pending] = useActionState(create, EMPTY_FORM);
+  const [source, setSource] = useState("pdf");
+  const [file, setFile] = useState<File | null>(null);
+  const [length, setLength] = useState(0);
+  const [refused, setRefused] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const fileInputId = useId();
-  const pdfError = state.fieldErrors?.brief_pdf;
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const choose = (chosen: File | undefined) => {
+    const problem = !chosen
+      ? null
+      : !isPdf(chosen)
+        ? "Importez un fichier PDF."
+        : chosen.size > MAX_PDF_BYTES
+          ? "Ce PDF est trop volumineux : 4 Mo au plus."
+          : null;
+    setRefused(problem);
+    setFile(problem ? null : (chosen ?? null));
+    if (problem && fileInput.current) fileInput.current.value = "";
+  };
+  const drop = (event: React.DragEvent) => {
+    event.preventDefault();
+    setDragOver(false);
+    const dropped = event.dataTransfer.files[0];
+    if (pending || !dropped || !fileInput.current) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(dropped);
+    fileInput.current.files = transfer.files;
+    choose(dropped);
+  };
+  const over = (event: React.DragEvent) => {
+    event.preventDefault();
+    setDragOver(true);
+  };
+
+  const ready = source === "pdf" ? Boolean(file) : length >= MIN_BRIEF_TEXT && length <= MAX_BRIEF_TEXT;
+  const error = (source === "pdf" && refused) || (!pending && state.error);
 
   return (
-    <form action={action} className="space-y-6" encType="multipart/form-data">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Importer un PDF</CardTitle>
-          <CardDescription>
-            Fiche de poste ou annonce. Gemini prépare la fiche et les prompts d’entretien. Le poste
-            est créé en <strong>brouillon</strong> (bêta) et reste fermé aux candidats jusqu’à
-            validation par l’équipe Siveva.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Field data-invalid={Boolean(pdfError)}>
-            <input
-              ref={fileRef}
-              id={fileInputId}
-              name="brief_pdf"
-              type="file"
-              accept="application/pdf,.pdf"
-              className="sr-only"
-              disabled={pending}
-              onChange={(e) => setPdfName(e.target.files?.[0]?.name ?? null)}
-            />
-            <label
-              htmlFor={fileInputId}
-              onDragEnter={(e) => {
-                e.preventDefault();
-                setDragOver(true);
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOver(true);
-              }}
-              onDragLeave={(e) => {
-                e.preventDefault();
-                setDragOver(false);
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOver(false);
-                if (pending) return;
-                const f = e.dataTransfer.files?.[0];
-                if (!f || (!f.type.includes("pdf") && !f.name.toLowerCase().endsWith(".pdf"))) {
-                  return;
-                }
-                const dt = new DataTransfer();
-                dt.items.add(f);
-                if (fileRef.current) {
-                  fileRef.current.files = dt.files;
-                  setPdfName(f.name);
-                }
-              }}
-              className={cn(
-                "flex min-h-56 cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors",
-                dragOver
-                  ? "border-primary bg-accent/60"
-                  : "border-muted-foreground/25 bg-muted/30 hover:border-primary/50 hover:bg-muted/50",
-                pending && "pointer-events-none opacity-60",
-                pdfError && "border-destructive/50",
-              )}
-            >
-              <span className="grid size-14 place-items-center rounded-2xl bg-background shadow-sm ring-1 ring-foreground/10">
-                <UploadIcon className="size-7 text-muted-foreground" />
-              </span>
-              <span className="space-y-1">
-                <span className="block text-base font-medium">
-                  {pdfName ? pdfName : "Glissez un PDF ici"}
-                </span>
-                <span className="block text-sm text-muted-foreground">
-                  {pdfName
-                    ? "Cliquez pour changer de fichier · 8 Mo max"
-                    : "ou cliquez pour parcourir · PDF · 8 Mo max"}
-                </span>
-              </span>
-            </label>
-            {pdfError && <FieldError>{pdfError}</FieldError>}
-          </Field>
-        </CardContent>
-      </Card>
+    <form action={action} onSubmit={keepForm(action)} className="space-y-6">
+      <input type="hidden" name="source" value={source} />
+      <Tabs value={source} onValueChange={setSource} className="gap-4">
+        <TabsList aria-label="Source du poste">
+          <TabsTrigger value="pdf" disabled={pending} className="px-3">
+            <FileTextIcon /> Importer un PDF
+          </TabsTrigger>
+          <TabsTrigger value="text" disabled={pending} className="px-3">
+            <ClipboardPasteIcon /> Coller un texte
+          </TabsTrigger>
+        </TabsList>
 
-      {state.error && (
-        <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
-          {state.error}
+        {/* Both stay mounted: nothing is lost when switching. */}
+        <TabsContent value="pdf" forceMount className="data-[state=inactive]:hidden">
+          <input
+            ref={fileInput}
+            id="brief_pdf"
+            name="brief_pdf"
+            type="file"
+            accept="application/pdf,.pdf"
+            className="peer sr-only"
+            onChange={(event) => choose(event.target.files?.[0])}
+          />
+          <label
+            htmlFor="brief_pdf"
+            onDragEnter={over}
+            onDragOver={over}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={drop}
+            className={cn(
+              "flex min-h-56 cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50",
+              dragOver
+                ? "border-primary bg-accent/60"
+                : "border-muted-foreground/25 bg-muted/30 hover:border-primary/50 hover:bg-muted/50",
+              pending && "pointer-events-none opacity-60",
+            )}
+          >
+            <span className="grid size-14 place-items-center rounded-2xl bg-background shadow-sm ring-1 ring-foreground/10">
+              <UploadIcon className="size-7 text-muted-foreground" />
+            </span>
+            <span className="space-y-1">
+              <span className="block text-base font-medium [overflow-wrap:anywhere]">{file?.name ?? "Glissez un PDF ici"}</span>
+              <span className="block text-sm text-muted-foreground">
+                {file ? "Cliquez pour changer de fichier" : "ou cliquez pour parcourir · 4 Mo au plus"}
+              </span>
+            </span>
+          </label>
+        </TabsContent>
+
+        <TabsContent value="text" forceMount className="data-[state=inactive]:hidden">
+          <Field>
+            <FieldLabel htmlFor="brief_text">Annonce, fiche de poste ou message de votre client</FieldLabel>
+            <Textarea
+              id="brief_text"
+              name="brief_text"
+              rows={12}
+              readOnly={pending}
+              onChange={(event) => setLength(event.target.value.trim().length)}
+              placeholder="Collez le texte tel quel, même incomplet."
+              className="max-h-[28rem] min-h-56"
+            />
+            <FieldDescription>
+              {length > MAX_BRIEF_TEXT
+                ? `Texte trop long : ${length.toLocaleString("fr-FR")} caractères sur 40 000.`
+                : "Seul l’intitulé est indispensable. Ce qui manque reste vide : l’IA ne l’invente pas."}
+            </FieldDescription>
+          </Field>
+        </TabsContent>
+      </Tabs>
+
+      {error && (
+        <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {error}
         </p>
       )}
 
-      <Button type="submit" size="lg" disabled={pending || !pdfName}>
-        {pending ? (
-          <>
-            <Loader2Icon className="animate-spin" /> Génération en cours…
-          </>
-        ) : (
-          <>
-            <SparklesIcon /> Créer le brouillon
-          </>
-        )}
-      </Button>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button type="submit" size="lg" disabled={pending || !ready}>
+          {pending ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
+          {pending ? "Création en cours…" : "Créer le poste"}
+        </Button>
+        <p role="status" className="text-sm text-muted-foreground">
+          {pending && "L’IA lit le document et prépare l’entretien. Cela peut prendre une minute, restez sur cette page."}
+        </p>
+      </div>
     </form>
   );
 }

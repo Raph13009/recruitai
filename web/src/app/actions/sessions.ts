@@ -1,13 +1,20 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { text } from "@/app/actions/form-state";
+import { applyTo, BEING_ERASED, createLink, findOrCreateCandidate, interviewEnded } from "@/lib/ats/candidates";
+import { interviewOrigin, interviewUrl } from "@/lib/ats/links";
+import { requestMissingMatch } from "@/lib/ats/match-service";
+import { linkState } from "@/lib/ats/stages";
 import { requireRecruiter } from "@/lib/auth/dal";
 import { completeSession, createSession, deleteSession, getJob, getSession } from "@/lib/db";
+import { candidatesAvailable } from "@/lib/db/ats";
+import { candidateIdentity } from "@/lib/db/helpers";
+import type { InterviewSession } from "@/lib/db/types";
 import { sendInviteEmail } from "@/lib/email/invite";
+import { candidateDisplayName, candidateIdentitySchema, formalName } from "@/lib/interview/greeting";
 
 export interface InviteState {
   error?: string;
@@ -17,53 +24,71 @@ export interface InviteState {
   sessionId?: string;
   maxAttempts?: number;
   emailed?: boolean;
-}
-
-function interviewOrigin(h: Headers): string {
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const protocol = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
-  return `${protocol}://${host}`;
+  /** « Monsieur Dupont »: how the interviewer will greet the candidate. */
+  greetedAs?: string;
+  /** What the recruiter typed, so that an error does not empty the form. */
+  values?: Record<string, string>;
 }
 
 const reserveSchema = z.object({
   jobId: z.string().min(1),
-  email: z.email("Indiquez un e-mail valide."),
+  email: z.email("Indiquez un e-mail valide.").max(254, "Indiquez un e-mail valide."),
   maxAttempts: z.coerce.number().int().min(1).max(5),
+  candidate: candidateIdentitySchema,
 });
 
-/** Creates a candidate interview link. Does not send e-mail yet. */
+/** Creates the candidate if needed, the application, then the interview link. Does not send e-mail yet. */
 export async function reserveInvite(_previous: InviteState, formData: FormData): Promise<InviteState> {
   const recruiter = await requireRecruiter();
+  const values = Object.fromEntries(
+    ["civility", "first_name", "last_name", "email", "max_attempts"].map((name) => [name, text(formData, name)]),
+  );
   const parsed = reserveSchema.safeParse({
     jobId: text(formData, "jobId"),
-    email: text(formData, "email").trim().toLowerCase(),
-    maxAttempts: text(formData, "max_attempts") || "1",
+    email: values.email.toLowerCase(),
+    maxAttempts: values.max_attempts || "1",
+    candidate: { civility: values.civility, first_name: values.first_name, last_name: values.last_name },
   });
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Vérifiez l’e-mail et le nombre de tentatives." };
+    return { error: parsed.error.issues[0]?.message ?? "Vérifiez les informations du candidat.", values };
   }
 
   const job = await getJob(recruiter.agency.id, parsed.data.jobId);
   if (!job || job.status !== "open") {
-    return { error: "Ce poste n'accepte pas de nouveaux entretiens (il est introuvable ou fermé)." };
+    return { error: "Ce poste n'accepte pas de nouveaux entretiens (il est introuvable ou fermé).", values };
   }
 
-  const session = await createSession(recruiter.agency.id, {
-    jobId: job.id,
-    candidateEmail: parsed.data.email,
-    maxAttempts: parsed.data.maxAttempts,
-  });
-  if (!session) return { error: "Impossible de créer l’invitation pour ce poste." };
+  const { email, candidate: identity, maxAttempts } = parsed.data;
+  let session: InterviewSession | null;
+  if (candidatesAvailable()) {
+    const { candidate } = await findOrCreateCandidate(recruiter.agency.id, { ...identity, email, phone: null });
+    if (candidate.erasing_at) return { error: BEING_ERASED, values };
+    const application = await applyTo(candidate, job);
+    await requestMissingMatch(application);
+    session = await createLink({ application, candidate, job, identity, maxAttempts });
+  } else {
+    session = await createSession(recruiter.agency.id, {
+      jobId: job.id, candidateEmail: email, candidateLabel: candidateDisplayName(identity), candidate: identity, maxAttempts,
+    });
+  }
+  if (!session) return { error: "Impossible de créer l’invitation pour ce poste.", values };
 
-  const link = `${interviewOrigin(await headers())}/interview/${session.token}`;
+  const link = interviewUrl(await interviewOrigin(), session.token);
   refresh();
   return {
     link,
-    email: parsed.data.email,
+    email,
+    greetedAs: formalName(identity) ?? undefined,
     sessionId: session.id,
     maxAttempts: session.max_attempts,
   };
 }
+
+const CLOSED: Partial<Record<ReturnType<typeof linkState>, string>> = {
+  expired: "Ce lien a expiré : prolongez-le ou créez-en un nouveau.",
+  revoked: "Ce lien est annulé : créez-en un nouveau.",
+  used: "L’entretien a déjà eu lieu avec ce lien : créez-en un nouveau.",
+};
 
 const sendSchema = z.object({
   sessionId: z.string().min(1),
@@ -92,16 +117,21 @@ export async function sendReservedInvite(_previous: InviteState, formData: FormD
     return { ...previous, error: "Aucun e-mail associé à cette invitation." };
   }
 
+  const closed = CLOSED[linkState(session)];
+  if (closed) return { ...previous, error: closed };
+
   const job = await getJob(recruiter.agency.id, session.job_id);
   if (!job) return { ...previous, error: "Poste introuvable." };
 
-  const link = previous.link || `${interviewOrigin(await headers())}/interview/${session.token}`;
+  const link = interviewUrl(await interviewOrigin(), session.token);
   const emailResult = await sendInviteEmail({
     to: session.candidate_email,
     agencyName: recruiter.agency.name,
     jobTitle: job.title,
     interviewUrl: link,
+    candidate: candidateIdentity(session),
     maxAttempts: session.max_attempts,
+    expiresAt: session.expires_at,
   });
 
   const base: InviteState = {
@@ -130,7 +160,9 @@ export async function sendReservedInvite(_previous: InviteState, formData: FormD
 export async function closeSession(formData: FormData): Promise<void> {
   const recruiter = await requireRecruiter();
   const session = await getSession(recruiter.agency.id, text(formData, "id"));
-  if (session && session.status !== "completed") await completeSession(session.token, "left");
+  if (session && session.status !== "completed" && (await completeSession(session.token, "left"))) {
+    await interviewEnded(session);
+  }
   refresh();
 }
 

@@ -3,7 +3,7 @@ import { fail, readJson, recruiterOr401 } from "@/lib/api";
 import { canManageAgency } from "@/lib/auth/permissions";
 import { applyFact, factInputSchema } from "@/lib/interview/memory";
 import { progressOf } from "@/lib/interview/progress";
-import { answerJobQuestion, JOB_TOPICS } from "@/lib/interview/tools";
+import { JOB_TOPICS, modelJobAnswer } from "@/lib/interview/tools";
 import { labJobBrief } from "@/lib/lab/config";
 import { labMemoryGet, labMemorySet, labProgressSet } from "@/lib/lab/memory-store";
 
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
       return Response.json({ ok: true, result: "Information enregistrée (Lab, volatile).", progress });
     }
     case "answer_job_question":
-      return Response.json({ ok: true, result: answerJobQuestion(call.args.topic, labJobBrief()) });
+      return Response.json({ ok: true, result: modelJobAnswer(call.args.topic, labJobBrief()) });
     case "end_interview":
       return Response.json({ ok: true, result: "Entretien Lab terminé." });
   }

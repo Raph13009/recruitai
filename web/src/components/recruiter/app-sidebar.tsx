@@ -7,14 +7,18 @@ import { NavUser } from "@/components/recruiter/nav-user";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarRail } from "@/components/ui/sidebar";
 import type { CurrentRecruiter } from "@/lib/db/types";
 
-export function AppSidebar({ recruiter, ...props }: { recruiter: CurrentRecruiter } & React.ComponentProps<typeof Sidebar>) {
+export function AppSidebar({
+  recruiter,
+  candidates,
+  ...props
+}: { recruiter: CurrentRecruiter; candidates: boolean } & React.ComponentProps<typeof Sidebar>) {
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
         <AgencyBadge agency={recruiter.agency.name} logoUrl={recruiter.agency.branding.logo_url} />
       </SidebarHeader>
       <SidebarContent>
-        <NavMain isOwner={recruiter.role === "owner"} />
+        <NavMain isOwner={recruiter.role === "owner"} candidates={candidates} />
         <NavSecondary className="mt-auto" />
       </SidebarContent>
       <SidebarFooter>

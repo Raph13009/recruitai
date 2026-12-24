@@ -10,18 +10,19 @@ import { supabaseAdmin, supabaseAuthClient } from "@/lib/db/client";
 import { agencyAdminId, canSetRecruiterRole, withRole } from "@/lib/auth/permissions";
 import {
   DEMO_ACCOUNT, DEMO_IDS, defaultInterviewer, jobBrief, normalizeAgency, normalizeSession,
-  withTiming, type SessionContext,
+  withTiming, type SessionContext, identityColumns, linkColumns,
 } from "@/lib/db/helpers";
 import type {
-  Agency, AgencyBranding, AgencyInvite, DraftJobAdminRow, EndReason, InterviewConfig, InterviewEngineKind,
+  Agency, AgencyBranding, AgencyInvite, EndReason, InterviewConfig, InterviewEngineKind,
   InterviewMode, InterviewSession, InterviewerSettings, Job, JobStatus, Recruiter, RecruiterRole, Report,
   SupportTicket, SupportTicketAdminRow, SupportTicketCategory, TranscriptRole, TranscriptTurn,
   UpdateRecruiterRoleResult,
 } from "@/lib/db/types";
 import { env } from "@/lib/env";
+import type { CandidateIdentity } from "@/lib/interview/greeting";
 import { applyFact, emptyMemory, type CandidateMemory, type FactInput } from "@/lib/interview/memory";
 import { AI_DISCLOSURE_TEMPLATE, DEFAULT_PERSONA } from "@/lib/interview/prompt";
-import { buildReportWithTranscriptEnrichment } from "@/lib/interview/report-memory";
+import { buildReportWithTranscriptEnrichment, fillEmptyReport } from "@/lib/interview/report-memory";
 import { reportDeclaredEmpty } from "@/lib/interview/report";
 import { getDemoJobFacts, type JobFacts } from "@/lib/job";
 import { syncPromptPackJobs as runPromptPackSync } from "@/lib/db/sync-prompt-pack-jobs";
@@ -382,20 +383,6 @@ export async function listAllSupportTickets(): Promise<SupportTicketAdminRow[]> 
   });
 }
 
-export async function listDraftJobsForAdmin(): Promise<DraftJobAdminRow[]> {
-  const rows = check(
-    await sb()
-      .from("jobs")
-      .select("*, agencies(name)")
-      .eq("status", "draft")
-      .order("created_at", { ascending: false }),
-  ) as Array<Job & { agencies: { name: string } | null }>;
-  return rows.map((row) => {
-    const { agencies, ...job } = row;
-    return { ...job, agency_name: agencies?.name ?? "—" };
-  });
-}
-
 export async function closeSupportTicket(
   ticketId: string,
   closureMessage: string | null,
@@ -501,7 +488,7 @@ export async function upsertJob(
         await sb()
           .from("jobs")
           .update({
-            facts: input.facts, title: input.facts.job_title, location: input.facts.location,
+            facts: input.facts, title: input.facts.job_title, location: input.facts.location ?? "",
             status: input.status ?? existing.status, updated_at: t,
           })
           .eq("id", existing.id)
@@ -516,7 +503,7 @@ export async function upsertJob(
     await sb()
       .from("jobs")
       .insert({
-        id: input.id ?? randomUUID(), agency_id: agencyId, title: input.facts.job_title, location: input.facts.location,
+        id: input.id ?? randomUUID(), agency_id: agencyId, title: input.facts.job_title, location: input.facts.location ?? "",
         status: input.status ?? "open", facts: input.facts, created_at: t, updated_at: t,
       })
       .select("*")
@@ -548,7 +535,7 @@ export async function ensureDemoScenarioJob(scenarioId?: string | null): Promise
     id: ids.job,
     agency_id: DEMO_IDS.agency,
     title: facts.job_title,
-    location: facts.location,
+    location: facts.location ?? "",
     status: "open",
     facts,
     created_at: t,
@@ -578,7 +565,10 @@ export async function publicDemoJob(): Promise<Job | null> {
 
 async function insertSession(
   job: Job,
-  input: { label?: string; email?: string | null; invited?: boolean; maxAttempts?: number } = {},
+  input: {
+    label?: string; email?: string | null; candidate?: CandidateIdentity; invited?: boolean; maxAttempts?: number;
+    applicationId?: string; expiresAt?: string;
+  } = {},
 ): Promise<InterviewSession | null> {
   const config = check(
     await sb().from("interview_configs").select("id").eq("job_id", job.id).limit(1).maybeSingle(),
@@ -591,6 +581,8 @@ async function insertSession(
   const session: InterviewSession = {
     id: randomUUID(), agency_id: job.agency_id, job_id: job.id, interview_config_id: config.id,
     token: newToken(), candidate_label: label, candidate_email: email,
+    ...identityColumns(input.candidate),
+    ...linkColumns({ application_id: input.applicationId, expires_at: input.expiresAt }),
     invited_at: input.invited ? t : null, is_synthetic: false,
     status: "created", mode: null, engine: null, end_reason: null, live_starts: 0,
     max_attempts: maxAttempts, attempts_used: 0, memory: emptyMemory(),
@@ -602,15 +594,21 @@ async function insertSession(
 
 export async function createSession(
   agencyId: string,
-  input: { jobId: string; candidateEmail?: string; candidateLabel?: string; maxAttempts?: number },
+  input: {
+    jobId: string; candidateEmail?: string; candidateLabel?: string; candidate?: CandidateIdentity; maxAttempts?: number;
+    applicationId?: string; expiresAt?: string;
+  },
 ): Promise<InterviewSession | null> {
   const job = await getJob(agencyId, input.jobId);
   if (!job || job.status !== "open") return null;
   return insertSession(job, {
     label: input.candidateLabel,
     email: input.candidateEmail,
+    candidate: input.candidate,
     invited: Boolean(input.candidateEmail),
     maxAttempts: input.maxAttempts,
+    applicationId: input.applicationId,
+    expiresAt: input.expiresAt,
   });
 }
 
@@ -849,35 +847,20 @@ export async function enrichSparseSessionReports(agencyId: string, sessionId: st
   const brief = jobBrief(job);
   const reports = await listReports(sessionId);
   let updated = 0;
-  let latestMemory = session.memory;
 
   for (const report of reports) {
     if (!reportDeclaredEmpty(report.content)) continue;
-    const attempt = report.attempt_number ?? 1;
-    const turns = await getTranscript(sessionId, attempt);
-    if (!turns.some((t) => t.role === "candidate" && t.text.trim())) continue;
-
-    const { content, memory, fromTranscript } = await buildReportWithTranscriptEnrichment({
-      session: { ...session, memory: latestMemory, end_reason: session.end_reason ?? report.content.end_reason },
-      job: brief,
-      turns,
-      endReason: (session.end_reason ?? report.content.end_reason ?? "completed") as EndReason,
-      transcriptTurns: turns.length,
-    });
-    if (!fromTranscript || reportDeclaredEmpty(content)) continue;
-
+    const turns = await getTranscript(sessionId, report.attempt_number);
+    const filled = await fillEmptyReport(session, brief, report, turns);
+    if (!filled) continue;
     const { error } = await sb()
       .from("reports")
-      .update({ content })
+      .update({ content: filled.content })
       .eq("id", report.id)
       .eq("agency_id", agencyId);
     if (error) throw new Error(error.message);
-    latestMemory = memory;
+    if (filled.sessionMemory) await patchSession(sessionId, { memory: filled.sessionMemory });
     updated += 1;
-  }
-
-  if (updated > 0) {
-    await patchSession(sessionId, { memory: latestMemory });
   }
   return updated;
 }

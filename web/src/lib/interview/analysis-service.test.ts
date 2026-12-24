@@ -34,15 +34,19 @@ const answer = (facts: object | null = null) =>
   gemini.generateGeminiJson.mockImplementation(async ({ schema }: { schema: { properties: object } }) =>
     JSON.stringify(
       "summary" in schema.properties
-        ? { summary: ["Résumé."], key_points: [], to_check: [] }
+        ? { summary: ["Résumé."], key_points: [], to_check: [], criteria: [], hard_questions: [] }
         : facts ?? { name: null, experience_sector: [], experience_tasks: [], candidate_questions: [] },
     ));
 
 const say = (...texts: string[]) =>
   db.appendTranscript(interview.token, texts.map((text) => ({ role: "candidate" as const, text })));
-const finish = () => db.completeSession(interview.token, "left", "audio");
+const finish = (reason: "completed" | "left" = "completed") => db.completeSession(interview.token, reason, "audio");
 const report = async () => (await db.getReport(interview.sessionId, 1))!;
-const analyze = () => service.analyzeAttempt(interview.agencyId, interview.sessionId, 1);
+const analyze = async () => {
+  const analysis = await service.analyzeAttempt(interview.agencyId, interview.sessionId, 1);
+  if (analysis === "incomplete") throw new Error("incomplete");
+  return analysis;
+};
 const analyzeWhenReady = () => service.analyzeWhenReady(interview.agencyId, interview.sessionId, 1);
 const link = async () => {
   const conversation_id = randomUUID();
@@ -108,7 +112,7 @@ describe("analyzeAttempt", () => {
     const after = await report();
     expect(after.content.declared.name?.normalized).toBe("Nora");
     expect(after.content).toMatchObject({
-      end_reason: "left", mode: "audio", engine: "demo", transcript_turns: 1,
+      end_reason: "completed", mode: "audio", engine: "demo", transcript_turns: 1,
       duration_seconds: before.duration_seconds, job: before.job, scoring: null,
     });
     expect(after.analysis?.approximate_times).toBe(false);
@@ -157,6 +161,37 @@ describe("analyzeAttempt", () => {
   });
 });
 
+describe("an interview that the candidate left", () => {
+  const reportLasting = async (seconds: number) => {
+    const { id, content } = await report();
+    await replay.updateReport(id, interview.agencyId, { content: { ...content, duration_seconds: seconds } });
+  };
+  const talk = (answers: number) =>
+    db.appendTranscript(interview.token, Array.from({ length: answers }, (_, i) => [
+      { role: "agent" as const, text: `Question ${i} ?` }, { role: "candidate" as const, text: `Réponse ${i}` },
+    ]).flat());
+
+  it.each([["too short", 5, 60], ["with too few answers", 2, 600]])("is not analyzed when it is %s", async (_, answers, seconds) => {
+    vi.stubEnv("GEMINI_API_KEY", "test");
+    answer();
+    await talk(answers);
+    await finish("left");
+    await reportLasting(seconds);
+    gemini.generateGeminiJson.mockClear();
+    expect(await service.analyzeAttempt(interview.agencyId, interview.sessionId, 1)).toBe("incomplete");
+    expect(gemini.generateGeminiJson).not.toHaveBeenCalled();
+    expect((await report()).analysis).toBeNull();
+  });
+
+  it("is analyzed when enough was said", async () => {
+    answer();
+    await talk(3);
+    await finish("left");
+    await reportLasting(120);
+    expect((await analyze())?.summary).toEqual(["Résumé."]);
+  });
+});
+
 describe("analyzeWhenReady", () => {
   it("waits for the exact transcript", async () => {
     answer();
@@ -201,7 +236,7 @@ describe("analysis route", () => {
   });
 });
 
-it("stays out of the exports", async () => {
+it("stays out of the candidate's export", async () => {
   const { buildInterviewExport, candidateReport } = await import("@/lib/interview/export");
   answer();
   await say("Bonjour");
@@ -210,7 +245,12 @@ it("stays out of the exports", async () => {
   const session = (await db.getSession(interview.agencyId, interview.sessionId))!;
   const transcript = await db.getTranscript(interview.sessionId);
   expect(candidateReport((await report()).content)).not.toHaveProperty("analysis");
-  for (const audience of ["candidate", "recruiter"] as const) {
-    expect(JSON.stringify(buildInterviewExport({ session, report: await report(), transcript, audience }))).not.toContain("Résumé.");
-  }
+  const review = {
+    session_id: session.id, agency_id: session.agency_id, attempt_number: 1, criteria: { precision: "solid" as const },
+    notes: "Note privée", notes_version: 1, updated_by: null, updated_at: session.created_at,
+  };
+  const exported = async (audience: "candidate" | "recruiter") =>
+    JSON.stringify(buildInterviewExport({ session, reports: [await report()], transcript, reviews: [review], audience }));
+  expect(await exported("candidate")).not.toMatch(/Résumé\.|Note privée|criteria|"review"|"analysis"/);
+  expect(await exported("recruiter")).toMatch(/Résumé\..*Note privée/);
 });
