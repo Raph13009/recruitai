@@ -11,14 +11,15 @@ const dupont = who("monsieur", "Paul", "Dupont");
 describe("formalGreeting", () => {
   it.each([
     [who("monsieur", null, "Dupont"), "Bonjour Monsieur Dupont"],
-    [who("madame", "Léa", "MARTIN-DUVAL"), "Bonjour Madame Martin-Duval"],
+    [who("madame", "Léa", "MARTIN-DUVAL"), "Bonjour Léa"],
+    [who("monsieur", "Paul", "Dupont"), "Bonjour Paul"],
     [who("madame", null, "d’arc"), "Bonjour Madame D’Arc"],
     [who("monsieur", null, "McCarthy"), "Bonjour Monsieur McCarthy"],
     [who("monsieur", null, "de Vigny"), "Bonjour Monsieur de Vigny"],
-    [who(null, "camille", "Élie"), "Bonjour Camille Élie"],
+    [who(null, "camille", "Élie"), "Bonjour Camille"],
     // Never « Bonjour Dupont », nor a civility that nobody gave.
     [who(null, null, "Dupont"), "Bonjour"],
-    [who("monsieur", "Paul", null), "Bonjour"],
+    [who("monsieur", "Paul", null), "Bonjour Paul"],
     [null, "Bonjour"],
   ])("%o → %s", (candidate, greeting) => expect(formalGreeting(candidate)).toBe(greeting));
 });
@@ -26,23 +27,24 @@ describe("formalGreeting", () => {
 describe("personalizeOpening", () => {
   it("greets by name and no longer asks for it", () => {
     const opening = personalizeOpening(PROMPT_PACKS[0].openingTemplate, dupont);
-    expect(opening).toMatch(/^Bonjour Monsieur Dupont\. Je suis/);
-    expect(opening).toMatch(/disponibilité\. Pouvons-nous commencer \?$/);
-    expect(opening.match(/\?/g)).toHaveLength(1);
+    expect(opening).toMatch(/^Bonjour Paul\. Je suis/);
+    expect(opening).toMatch(/disponibilité\.$/);
+    expect(opening).not.toMatch(/adresse|appelez|votre nom|comment souhaitez/i);
+    expect(opening.match(/\?/g)).toBeNull();
   });
 
   it.each([
-    ["Bonjour, je suis Audrey. Comment puis-je vous appeler ?", "Bonjour Monsieur Dupont, je suis Audrey. Pouvons-nous commencer ?"],
-    ["Bonjour Madame, Monsieur. Je suis Audrey.", "Bonjour Monsieur Dupont. Je suis Audrey."],
-    ["Bonjour à tous, quel est votre parcours ?", "Bonjour Monsieur Dupont, quel est votre parcours ?"],
-    ["Bienvenue chez nous. Quel est votre parcours ?", "Bonjour Monsieur Dupont. Bienvenue chez nous. Quel est votre parcours ?"],
+    ["Bonjour, je suis Audrey. Comment puis-je vous appeler ?", "Bonjour Paul, je suis Audrey."],
+    ["Bonjour Madame, Monsieur. Je suis Audrey.", "Bonjour Paul. Je suis Audrey."],
+    ["Bonjour à tous, quel est votre parcours ?", "Bonjour Paul, quel est votre parcours ?"],
+    ["Bienvenue chez nous. Quel est votre parcours ?", "Bonjour Paul. Bienvenue chez nous. Quel est votre parcours ?"],
   ])("adapts an opening saved by an agency: %s", (saved, spoken) => {
     expect(personalizeOpening(saved, dupont)).toBe(spoken);
   });
 
-  it("changes nothing when the candidate is unknown", () => {
-    const saved = "Bonjour, je suis Audrey. Comment puis-je vous appeler ?";
-    expect(personalizeOpening(saved, who(null, null, "Dupont"))).toBe(saved);
+  it("never asks the name, even when the candidate is unknown", () => {
+    expect(personalizeOpening("Bonjour, je suis Audrey. Comment puis-je vous appeler ?", who(null, null, "Dupont")))
+      .toBe("Bonjour, je suis Audrey.");
   });
 });
 

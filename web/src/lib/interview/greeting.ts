@@ -49,46 +49,59 @@ export function candidateDisplayName(candidate: CandidateIdentity): string {
   return [candidate.first_name, candidate.last_name].filter(Boolean).join(" ");
 }
 
+/** First name when we have it, otherwise the formal name. Never a bare last name. */
+export function spokenAddress(candidate?: CandidateIdentity | null): string | null {
+  if (candidate?.first_name) return spoken(candidate.first_name);
+  return formalName(candidate);
+}
+
 export function formalGreeting(candidate?: CandidateIdentity | null): string {
-  const name = formalName(candidate);
+  const name = spokenAddress(candidate);
   return name ? `Bonjour ${name}` : "Bonjour";
 }
 
 const GENERIC_HELLO = /^bonjour(\s+(à (vous|tous)|madame|monsieur)(\s*(,|ou|et)?\s*(madame|monsieur))?)?(?![\p{L}])/iu;
-const ASKS_NAME = /vous appel(er|ez)|m['’]adresse[r]? à vous|votre (nom|prénom)/i;
+const ASKS_NAME = /vous appel(er|ez)|m['’]adresse[r]? à vous|votre (nom|prénom)|comment souhaitez-vous/i;
 
 /**
- * Starts the opening with « Bonjour Monsieur Dupont », whatever greeting the agency saved.
- * The question about the name is dropped, since we know it.
+ * Starts the opening with the candidate’s first name, whatever greeting was saved.
+ * Any question about the name is dropped: the interviewer already knows it.
  */
 export function personalizeOpening(opening: string, candidate?: CandidateIdentity | null): string {
-  if (!formalName(candidate)) return opening;
   const hello = formalGreeting(candidate);
-  const greeted = GENERIC_HELLO.test(opening.trim())
-    ? opening.trim().replace(GENERIC_HELLO, hello)
-    : `${hello}. ${opening.trim()}`;
-  const kept = greeted.replace(/[^.!?]*\?/g, (question) => (ASKS_NAME.test(question) ? "" : question)).trim();
-  if (kept === greeted || kept.endsWith("?")) return kept;
-  return `${kept} Pouvons-nous commencer ?`;
+  const known = Boolean(spokenAddress(candidate));
+  const base = opening.trim();
+  const greeted = !known
+    ? base.replace(/[^.!?]*\?/g, (question) => (ASKS_NAME.test(question) ? "" : question)).trim() || base
+    : GENERIC_HELLO.test(base)
+      ? base.replace(GENERIC_HELLO, hello)
+      : `${hello}. ${base}`;
+  const kept = known
+    ? greeted.replace(/[^.!?]*\?/g, (question) => (ASKS_NAME.test(question) ? "" : question)).trim()
+    : greeted;
+  return kept.replace(/\s{2,}/g, " ").replace(/\s+\./g, ".");
 }
 
 /** Spoken instead of the opening when the call restarts after a cut. */
 export function resumeGreeting(candidate?: CandidateIdentity | null): string {
-  const name = formalName(candidate);
+  const name = spokenAddress(candidate);
   return `${name ? `${name}, je` : "Je"} vous prie de nous excuser pour cette interruption. Pouvons-nous reprendre notre entretien ?`;
 }
 
 /** What the interviewer must know about the person it speaks to. It goes after the pack, whose text an agency can change. */
 export function addressNote(candidate?: CandidateIdentity | null): string {
-  const name = formalName(candidate);
-  if (!name) return "";
+  const address = spokenAddress(candidate);
+  if (!address) return "";
+  const full = candidateDisplayName(candidate!) || address;
+  const first = candidate?.first_name ? spoken(candidate.first_name) : null;
   return `
 
 ## Comment t'adresser au candidat
 Cette section a priorité sur toute autre indication au sujet du nom.
-Tu parles à ${name}. Vouvoie toujours, avec une politesse formelle.
-Dis « ${name} » à l'ouverture et à l'au revoir, et très rarement entre les deux. N'utilise jamais le prénom seul.
-Ne demande pas son nom : tu le connais. Si la personne te corrige, excuse-toi brièvement et suis sa correction.${
+Tu parles à ${full}. Vouvoie toujours.
+${first ? `À l'ouverture et à l'au revoir, appelle la personne par son prénom : « ${first} ».` : `À l'ouverture et à l'au revoir, dis « ${address} ».`}
+N'utilise le nom que très rarement entre les deux.
+Ne demande jamais son nom, ni comment t'adresser à elle : tu le connais déjà. Si la personne te corrige, excuse-toi brièvement et suis sa correction.${
     candidate?.civility ? "" : "\nNe dis ni « Madame » ni « Monsieur » : sa civilité n'est pas connue, et tu ne la devines pas."
   }`;
 }

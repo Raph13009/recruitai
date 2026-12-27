@@ -222,7 +222,7 @@ function ask(step: DemoStep, job: JobBrief): string {
         ? `L'horaire du poste est ${hours[0]}. Est-ce que cela vous convient ?`
         : `Pour les horaires, les créneaux possibles sont ${hours.join(" ou ")}. Lequel vous convient ?`;
     case "salary":
-      if (!job.salary_gross_hourly_eur) return "Quelles sont vos attentes salariales ?";
+      if (job.salary_hidden || !job.salary_gross_hourly_eur) return "Quelles sont vos attentes salariales ?";
       return `Le salaire indiqué est de ${eur(job.salary_gross_hourly_eur)} brut de l'heure. Quelles sont vos attentes ?`;
     case "questions":
       return "Avez-vous des questions sur le poste ?";

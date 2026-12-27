@@ -7,7 +7,7 @@ import { text, type FormState } from "@/app/actions/form-state";
 import { requireOwner } from "@/lib/auth/dal";
 import { getJob, jobBrief, setJobStatus, upsertJob } from "@/lib/db";
 import { formatEur } from "@/lib/format";
-import { BriefError, generateJobFromBrief, type GenerateJobFromBriefInput } from "@/lib/interview/generate-job-from-brief";
+import { createJobFromBriefFor } from "@/lib/interview/create-job-from-brief-form";
 import { parseKeyPoints } from "@/lib/interview/key-points";
 import { isIsoDate, jobFactsSchema, type JobFacts } from "@/lib/job";
 import { MAX_SALARY_NOTE } from "@/lib/job-limits";
@@ -16,7 +16,6 @@ import { jobPack } from "@/lib/prompt-packs/registry";
 import {
   checkedOverrides, isLockedSection, withLockedSections, type PromptSectionKey,
 } from "@/lib/prompt-packs/sections";
-import { rateLimit } from "@/lib/rate-limit";
 
 const titleSchema = z.string().min(2, "Donnez un intitulé au poste.").max(120, "120 caractères au plus.");
 const optional = (max: number) => z.string().max(max, `${max} caractères au plus.`).transform((v) => v || null);
@@ -62,32 +61,11 @@ const withTitle = (facts: JobFacts, title: string): JobFacts =>
     ? { ...facts, job_title: title, job_title_spoken: undefined }
     : { ...facts, job_title: title };
 
-/** The PDF or the pasted text, depending on what the form shows. */
-async function briefOf(formData: FormData): Promise<Pick<GenerateJobFromBriefInput, "text" | "pdf">> {
-  if (formData.get("source") === "text") return { text: text(formData, "brief_text") };
-  const file = formData.get("brief_pdf");
-  if (!(file instanceof File) || file.size <= 0) throw new BriefError("Choisissez un fichier PDF.");
-  return { pdf: { bytes: Buffer.from(await file.arrayBuffer()) } };
-}
-
 /** Creates a job from a PDF or a text. It is open at once: the review that follows is optional. */
 export async function createJobFromBrief(_previous: FormState, formData: FormData): Promise<FormState> {
-  const recruiter = await requireOwner();
-  if (!rateLimit(`job-brief:${recruiter.agency.id}`, 20, 10 * 60_000)) {
-    return { error: "Trop de créations de postes en peu de temps. Réessayez dans quelques minutes." };
-  }
-  let jobId: string;
-  try {
-    const facts = await generateJobFromBrief({ agencyName: recruiter.agency.name, ...(await briefOf(formData)) });
-    const job = await upsertJob(recruiter.agency.id, { facts, status: "open", create: true });
-    if (!job) return { error: "Enregistrement du poste impossible." };
-    jobId = job.id;
-  } catch (err) {
-    if (err instanceof BriefError) return { error: err.message };
-    console.error("[createJobFromBrief]", err);
-    return { error: "La création du poste a échoué. Réessayez dans un instant." };
-  }
-  redirect(`/recruiter/jobs/${jobId}/review`);
+  const result = await createJobFromBriefFor(await requireOwner(), formData);
+  if (result.redirectTo) redirect(result.redirectTo);
+  return result;
 }
 
 /** Saves what the recruiter corrected on the review screen. */
@@ -112,17 +90,36 @@ export async function saveJobReview(_previous: FormState, formData: FormData): P
   if (existing?.facts.job_origin !== "brief_import") return { error: "Ce poste est introuvable." };
   const { job_title, tasks, context } = parsed.data;
   const stored = existing.facts.prompt_overrides;
+  const sections = { ...stored?.sections, job_context: context ?? "" };
+  if (formData.has("section_objectives")) sections.objectives = text(formData, "section_objectives") || undefined;
+  if (formData.has("section_scenarios")) sections.scenarios = text(formData, "section_scenarios") || undefined;
+  const checked = checkedOverrides({ ...stored, v: 1, sections }, stored);
+  if ("error" in checked) return { error: checked.error };
   const facts = jobFactsSchema.parse({
     ...withTitle(existing.facts, job_title),
     tasks,
     key_points: points.keyPoints,
-    prompt_overrides: withLockedSections(
-      { ...stored, v: 1, sections: { ...stored?.sections, job_context: context ?? "" } }, stored,
-    ),
+    prompt_overrides: checked.overrides,
   });
   const job = await upsertJob(recruiter.agency.id, { id, facts, status: existing.status });
   if (!job) return { error: "Ce poste est introuvable." };
   redirect(`/recruiter/jobs/${job.id}`);
+}
+
+
+
+/** Keeps the salary on the sheet, and tells the interviewer not to use it. */
+export async function saveSalaryVisibility(_previous: FormState, formData: FormData): Promise<FormState> {
+  const recruiter = await requireOwner();
+  const id = text(formData, "id");
+  const existing = id ? await getJob(recruiter.agency.id, id) : null;
+  if (!existing) return { error: "Ce poste est introuvable." };
+  const facts = jobFactsSchema.parse({ ...existing.facts, salary_hidden: formData.get("salary_hidden") === "on" });
+  if (!(await upsertJob(recruiter.agency.id, { id, facts, status: existing.status }))) {
+    return { error: "Ce poste est introuvable." };
+  }
+  refresh();
+  return { ok: true };
 }
 
 /** Saves the subjects that the interviewer must ask about. */
@@ -229,7 +226,7 @@ export async function saveJobTitle(_previous: FormState, formData: FormData): Pr
 }
 
 /**
- * Saves the opening and the job sections of the interviewer's instructions. The base rules are never read
+ * Saves the job sections of the interviewer's instructions. The opening and the base rules are never read
  * from the form: the lock does not depend on what the page shows.
  */
 export async function saveJobPrompt(_previous: FormState, formData: FormData): Promise<FormState> {
@@ -260,16 +257,13 @@ export async function saveJobPrompt(_previous: FormState, formData: FormData): P
     const typed = (values[field] = text(formData, field));
     return typed && typed !== original.trim() ? typed : undefined;
   };
-  const opening = formData.has("opening_template")
-    ? changed("opening_template", snapshot.defaultOpeningTemplate)
-    : stored?.opening_template;
   const sections: Partial<Record<PromptSectionKey, string>> = {};
   for (const { key, defaultBody } of snapshot.sections) {
     if (isLockedSection(key)) continue;
     // A field that the page did not send is not a field that the recruiter emptied.
     sections[key] = formData.has(`section_${key}`) ? changed(`section_${key}`, defaultBody) : stored?.sections?.[key];
   }
-  const checked = checkedOverrides({ v: 1, opening_template: opening, sections }, stored);
+  const checked = checkedOverrides({ v: 1, sections }, stored);
   if ("error" in checked) return { error: checked.error, values };
   if (!(await save(checked.overrides))) {
     return { error: "Enregistrement impossible.", values };

@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangleIcon, Loader2Icon, MailIcon, PhoneOffIcon, RotateCcwIcon, SendIcon } from "lucide-react";
+import { AlertTriangleIcon, CircleDashedIcon, Loader2Icon, MailIcon, PhoneOffIcon, RotateCcwIcon, SendIcon } from "lucide-react";
 import { CriteriaView, type AttemptKey } from "@/components/recruiter/criteria-view";
 import { MomentButton, Proof, quoted, type SeekProps } from "@/components/recruiter/proof";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import type { InterviewAnalysis } from "@/lib/interview/analysis";
+import type { InterviewReport, ReportFact } from "@/lib/interview/report";
+import { factsBySubject, leftoverFacts, type SubjectFacts } from "@/lib/interview/subject-facts";
+import { formatEur } from "@/lib/format";
+import { formatFrDate, isIsoDate } from "@/lib/job";
 import { contradictionsOf, SAID_IN_INTERVIEW, WRITTEN_IN_CV, type Contradiction } from "@/lib/interview/contradictions";
 import { ANSWER_LABELS, type CriteriaReview } from "@/lib/interview/criteria";
 import { describeSpeech, NOT_MEASURED, type SpeechIndicators } from "@/lib/interview/speech";
@@ -27,23 +31,25 @@ export function AnalysisView({
   analysis,
   progress,
   onRetry,
+  report,
   ...rest
-}: AnalysisProps & { analysis: InterviewAnalysis | null; progress: AnalysisProgress; onRetry: () => void }) {
+}: AnalysisProps & {
+  analysis: InterviewAnalysis | null;
+  progress: AnalysisProgress;
+  onRetry: () => void;
+  report: InterviewReport;
+}) {
   return (
     <Card>
       <CardHeader>
         <CardTitle className="display text-2xl font-semibold">Analyse de l’entretien</CardTitle>
-        <CardDescription>
-          Relevé par une IA à partir de la transcription, avec les mots du candidat, et comparé au CV quand il y en a un.
-          Une appréciation par critère du poste, aucune note globale.
-        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6 text-sm">
         {analysis ? (
-          <AnalysisBody analysis={analysis} {...rest} />
+          <AnalysisBody analysis={analysis} report={report} {...rest} />
         ) : progress === "failed" ? (
           <div className="flex flex-wrap items-center gap-3">
-            <p role="alert">L’analyse n’a pas pu être faite. Le compte rendu factuel reste disponible.</p>
+            <p role="alert">L’analyse n’a pas pu être faite. Les déclarations du candidat restent ci-dessous.</p>
             <Button type="button" variant="outline" size="sm" onClick={onRetry}>
               <RotateCcwIcon /> Relancer l’analyse
             </Button>
@@ -54,13 +60,14 @@ export function AnalysisView({
             {progress === "running" ? "Analyse en cours…" : "L’analyse arrive quelques minutes après l’entretien."}
           </p>
         )}
+        {!analysis && <DeclaredOnly report={report} />}
       </CardContent>
     </Card>
   );
 }
 
 /** Too little was said: the recruiter gets the next step instead of an analysis. */
-export function IncompleteView({ jobId, candidateEmail }: { jobId: string; candidateEmail: string | null }) {
+export function IncompleteView({ inviteHref, candidateEmail }: { inviteHref: string; candidateEmail: string | null }) {
   return (
     <Card>
       <CardContent>
@@ -77,7 +84,7 @@ export function IncompleteView({ jobId, candidateEmail }: { jobId: string; candi
           </EmptyHeader>
           <EmptyContent className="flex-row flex-wrap justify-center">
             <Button asChild size="sm">
-              <Link href={`/recruiter/jobs/${jobId}#inviter`}>
+              <Link href={inviteHref}>
                 <SendIcon /> Envoyer un nouveau lien
               </Link>
             </Button>
@@ -98,19 +105,23 @@ export function IncompleteView({ jobId, candidateEmail }: { jobId: string; candi
 /** A version 1 analysis has neither criteria nor hard questions: their sections are left out. */
 function AnalysisBody({
   analysis,
+  report,
   attemptKey,
   speech,
   review,
   ...seek
-}: AnalysisProps & { analysis: InterviewAnalysis }) {
+}: AnalysisProps & { analysis: InterviewAnalysis; report: InterviewReport }) {
   const unanswered = analysis.to_check.filter((c) => c.kind !== "contradiction");
+  const labels = analysis.key_points.map((point) => point.label);
+  const subjects = factsBySubject(labels, report);
+  const leftovers = leftoverFacts(labels, report);
   return (
     <>
       <Contradictions items={contradictionsOf(analysis)} {...seek} />
 
-      <section>
-        <h3 className="font-semibold">Résumé</h3>
-        <p className="mt-2 leading-relaxed">{analysis.summary.join(" ")}</p>
+      <section className="rounded-2xl bg-accent/70 px-4 py-4 ring-1 ring-primary/15">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-primary">Résumé</h3>
+        <p className="mt-2 text-base leading-relaxed text-foreground">{analysis.summary.join(" ")}</p>
       </section>
 
       {analysis.criteria && (
@@ -120,19 +131,32 @@ function AnalysisBody({
       <section>
         <h3 className="font-semibold">Points clés</h3>
         <dl className="mt-1 divide-y">
-          {analysis.key_points.map((point) => (
-            <div key={point.label} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
-              <dt className="font-medium text-muted-foreground">{point.label}</dt>
+          {analysis.key_points.map((point) => {
+            const facts = subjects.get(point.label) ?? [];
+            return (
+              <div key={point.label} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
+                <dt className="font-medium text-muted-foreground">{point.label}</dt>
+                <dd className="space-y-2">
+                  {point.status === "covered" ? (
+                    <Proof label={point.label} statement={point.statement} evidence={point.evidence} {...seek} />
+                  ) : facts.length === 0 ? (
+                    <span className="text-muted-foreground">Non abordé</span>
+                  ) : null}
+                  <SubjectFactList groups={facts} hideLabel={point.label} />
+                </dd>
+              </div>
+            );
+          })}
+          {leftovers.length > 0 && (
+            <div className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
+              <dt className="font-medium text-muted-foreground">Autres déclarations</dt>
               <dd>
-                {point.status === "covered" ? (
-                  <Proof label={point.label} statement={point.statement} evidence={point.evidence} {...seek} />
-                ) : (
-                  <span className="text-muted-foreground">Non abordé</span>
-                )}
+                <SubjectFactList groups={leftovers} />
               </dd>
             </div>
-          ))}
+          )}
         </dl>
+        <ReviewNotes report={report} />
       </section>
 
       {Boolean(analysis.hard_questions?.length) && (
@@ -226,6 +250,106 @@ function Quote({ text, children }: { text: string; children?: React.ReactNode })
       <span className="min-w-0 [overflow-wrap:anywhere]">{quoted(text)}</span>
       {children}
     </blockquote>
+  );
+}
+
+function availabilityLabel(value: string): string {
+  if (value === "immediate") return "immédiate";
+  return isIsoDate(value) ? `à partir du ${formatFrDate(value)}` : value;
+}
+
+function factFormat(kind: SubjectFacts["kind"], label: string): ((normalized: string) => string) | undefined {
+  if (label === "Nom donné" || label === "Questions posées") return undefined;
+  if (kind === "availability") return availabilityLabel;
+  if (kind === "salary") return (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? `${formatEur(n)} brut/h` : value;
+  };
+  if (kind === "experience" && label === "Expérience") {
+    return (value) => (value === "aucune" ? "aucune expérience déclarée" : value);
+  }
+  return undefined;
+}
+
+function FactLine({ fact, format }: { fact: ReportFact; format?: (normalized: string) => string }) {
+  return (
+    <li className="leading-relaxed">
+      {`«\u00a0${fact.raw}\u00a0»`}
+      {fact.normalized && (
+        <span className="ml-2 whitespace-nowrap rounded bg-accent px-1.5 py-0.5 text-xs text-accent-foreground">
+          {format ? format(fact.normalized) : fact.normalized}
+        </span>
+      )}
+    </li>
+  );
+}
+
+function SubjectFactList({ groups, hideLabel }: { groups: SubjectFacts[]; hideLabel?: string }) {
+  if (!groups.length) return null;
+  return (
+    <div className="space-y-2">
+      {groups.map((group) => (
+        <div key={group.label}>
+          {group.label !== hideLabel && (
+            <p className="text-xs font-medium text-muted-foreground">{group.label}</p>
+          )}
+          <ul className={cn("space-y-1", group.label !== hideLabel && "mt-1")}>
+            {group.items.map((fact, i) => (
+              <FactLine key={i} fact={fact} format={factFormat(group.kind, group.label)} />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const NOT_COLLECTED_LABELS: Record<string, string> = {
+  experience_sector: "Expérience",
+  availability: "Disponibilité",
+  shift_preference: "Créneau",
+  salary_expectation: "Attente salariale",
+};
+
+function ReviewNotes({ report }: { report: InterviewReport }) {
+  if (!report.points_to_review.length && !report.not_collected.length) return null;
+  return (
+    <div className="mt-4 space-y-3">
+      {report.points_to_review.length > 0 && (
+        <div className="rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm">
+          <p className="flex items-center gap-2 font-semibold text-warning">
+            <AlertTriangleIcon className="size-4" /> À relire
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-foreground/85">
+            {report.points_to_review.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {report.not_collected.length > 0 && (
+        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+          <CircleDashedIcon className="mt-0.5 size-4 shrink-0" />
+          Non recueilli : {report.not_collected.map((field) => NOT_COLLECTED_LABELS[field] ?? field).join(", ")}.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function DeclaredOnly({ report }: { report: InterviewReport }) {
+  const groups = leftoverFacts([], report);
+  if (!groups.length && !report.points_to_review.length && !report.not_collected.length) return null;
+  return (
+    <section>
+      <h3 className="font-semibold">Déclarations du candidat</h3>
+      {groups.length > 0 && (
+        <div className="mt-2">
+          <SubjectFactList groups={groups} />
+        </div>
+      )}
+      <ReviewNotes report={report} />
+    </section>
   );
 }
 

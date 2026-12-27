@@ -2,60 +2,110 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArchiveIcon, ArchiveRestoreIcon, BriefcaseIcon, Loader2Icon, Trash2Icon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, BriefcaseIcon, EllipsisIcon, Loader2Icon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { attachToJob, eraseCandidate, setArchived } from "@/app/actions/candidates";
 import { useAction } from "@/components/recruiter/candidates/use-action";
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
-  AlertDialogTitle, AlertDialogTrigger,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
-export function ArchiveButton({ candidateId, archived }: { candidateId: string; archived: boolean }) {
+/** Secondary actions of the candidate record. The invitation stays on the application. */
+export function CandidateActionsMenu({
+  candidateId,
+  label,
+  archived,
+  jobs,
+  canErase,
+}: {
+  candidateId: string;
+  label: string;
+  archived: boolean;
+  jobs: { id: string; title: string }[];
+  canErase: boolean;
+}) {
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [eraseOpen, setEraseOpen] = useState(false);
   const [run, pending] = useAction();
-  const Icon = archived ? ArchiveRestoreIcon : ArchiveIcon;
   return (
-    <Button
-      type="button"
-      variant="outline"
-      disabled={pending}
-      onClick={() =>
-        run(
-          () => setArchived(candidateId, !archived),
-          () => toast.success(archived ? "Candidat restauré" : "Candidat archivé"),
-        )
-      }
-    >
-      {pending ? <Loader2Icon className="animate-spin" /> : <Icon />} {archived ? "Restaurer" : "Archiver"}
-    </Button>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="outline" size="icon" aria-label="Actions du candidat">
+            <EllipsisIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          {!archived && (
+            <DropdownMenuItem onSelect={() => setAttachOpen(true)}>
+              <BriefcaseIcon /> Ajouter à un autre poste
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            disabled={pending}
+            onSelect={() =>
+              run(
+                () => setArchived(candidateId, !archived),
+                () => toast.success(archived ? "Candidat restauré" : "Candidat archivé"),
+              )
+            }
+          >
+            {archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+            {archived ? "Restaurer" : "Archiver"}
+          </DropdownMenuItem>
+          {canErase && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={() => setEraseOpen(true)}>
+                <Trash2Icon /> Effacer
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {!archived && (
+        <AttachDialog candidateId={candidateId} jobs={jobs} open={attachOpen} onOpenChange={setAttachOpen} />
+      )}
+      {canErase && (
+        <EraseDialog candidateId={candidateId} label={label} open={eraseOpen} onOpenChange={setEraseOpen} />
+      )}
+    </>
   );
 }
 
 /** `jobs`: the open jobs that the candidate has not applied to yet. */
-export function AttachToJob({ candidateId, jobs }: { candidateId: string; jobs: { id: string; title: string }[] }) {
-  const [open, setOpen] = useState(false);
+function AttachDialog({
+  candidateId,
+  jobs,
+  open,
+  onOpenChange,
+}: {
+  candidateId: string;
+  jobs: { id: string; title: string }[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const [run, pending] = useAction();
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button type="button" variant="outline">
-          <BriefcaseIcon /> Rattacher à un poste
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Rattacher à un poste</DialogTitle>
+          <DialogTitle>Ajouter à un autre poste</DialogTitle>
           <DialogDescription>
             {jobs.length
               ? "Le candidat rejoint la colonne « À qualifier » du poste, avec son CV."
-              : "Aucun autre poste ouvert. Ouvrez un poste pour y rattacher ce candidat."}
+              : "Aucun autre poste ouvert. Ouvrez un poste pour y ajouter ce candidat."}
           </DialogDescription>
         </DialogHeader>
         {jobs.length > 0 && (
@@ -67,8 +117,8 @@ export function AttachToJob({ candidateId, jobs }: { candidateId: string; jobs: 
               run(
                 () => attachToJob(candidateId, jobId),
                 () => {
-                  setOpen(false);
-                  toast.success("Candidat rattaché au poste");
+                  onOpenChange(false);
+                  toast.success("Candidat ajouté au poste");
                 },
               );
             }}
@@ -86,7 +136,7 @@ export function AttachToJob({ candidateId, jobs }: { candidateId: string; jobs: 
             <DialogFooter>
               <Button type="submit" disabled={pending}>
                 {pending && <Loader2Icon className="animate-spin" />}
-                Rattacher
+                Ajouter
               </Button>
             </DialogFooter>
           </form>
@@ -99,9 +149,18 @@ export function AttachToJob({ candidateId, jobs }: { candidateId: string; jobs: 
 const CONFIRM_WORD = "effacer";
 
 /** Erases the person. The recruiter types a word: there is no undo. */
-export function EraseCandidate({ candidateId, label }: { candidateId: string; label: string }) {
+function EraseDialog({
+  candidateId,
+  label,
+  open,
+  onOpenChange,
+}: {
+  candidateId: string;
+  label: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [run, pending] = useAction();
   const confirmed = typed.trim().toLowerCase() === CONFIRM_WORD;
@@ -111,15 +170,10 @@ export function EraseCandidate({ candidateId, label }: { candidateId: string; la
       onOpenChange={(next) => {
         // The erasure cannot be stopped: the window stays until its result.
         if (pending) return;
-        setOpen(next);
+        onOpenChange(next);
         setTyped("");
       }}
     >
-      <AlertDialogTrigger asChild>
-        <Button type="button" variant="destructive">
-          <Trash2Icon /> Effacer
-        </Button>
-      </AlertDialogTrigger>
       <AlertDialogContent className="data-[size=default]:max-w-[calc(100%-2rem)] data-[size=default]:sm:max-w-md">
         <AlertDialogHeader>
           <AlertDialogTitle className="[overflow-wrap:anywhere]">Effacer définitivement {label} ?</AlertDialogTitle>
@@ -143,7 +197,7 @@ export function EraseCandidate({ candidateId, label }: { candidateId: string; la
             run(
               () => eraseCandidate(candidateId),
               () => {
-                setOpen(false);
+                onOpenChange(false);
                 toast.success("Candidat effacé");
                 router.replace("/recruiter/candidates");
               },

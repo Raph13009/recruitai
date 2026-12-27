@@ -183,4 +183,11 @@ export const supabaseAts: AtsStore = {
     ) as InterviewSession | null;
     return row && normalizeSession(row);
   },
+  async linkSession(agencyId, sessionId, applicationId) {
+    const row = check(
+      await sb().from("sessions").update({ application_id: applicationId })
+        .eq("id", sessionId).eq("agency_id", agencyId).is("application_id", null).select("*").maybeSingle(),
+    ) as InterviewSession | null;
+    return row && normalizeSession(row);
+  },
 };

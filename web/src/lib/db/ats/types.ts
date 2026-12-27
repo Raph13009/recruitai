@@ -124,6 +124,8 @@ export interface AtsStore {
   updateLink(
     agencyId: string, sessionId: string, patch: { expires_at?: string; revoked_at?: string | null },
   ): Promise<InterviewSession | null>;
+  /** Attaches an interview that had no candidate. Does nothing if it already belongs to an application. */
+  linkSession(agencyId: string, sessionId: string, applicationId: string): Promise<InterviewSession | null>;
 }
 
 export class DuplicateEmailError extends Error {}

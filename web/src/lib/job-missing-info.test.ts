@@ -108,6 +108,7 @@ describe("what is spoken", () => {
     expect(note).toContain("le recruteur pourra lui répondre");
     expect(missingInfoNote(toJobBrief(TEST_LOGISTICS_FACTS))).toBe("");
     expect(missingInfoNote({ ...job, salary_note: "38 000 € brut par an" })).not.toContain("le salaire");
+    expect(missingInfoNote({ ...job, salary_note: "38 000 € brut par an", salary_hidden: true })).toContain("le salaire");
   });
 
   it("does not forbid the questions about the candidate's own wishes", () => {
@@ -136,6 +137,11 @@ describe("what is spoken", () => {
       expect(answerJobQuestion(topic, toJobBrief(oldImport))).not.toMatch(NOTHING);
     }
     expect(answerJobQuestion("salary", { ...job, salary_note: "38 000 € brut par an" })).toBe("38 000 € brut par an.");
+    expect(answerJobQuestion("salary", { ...job, salary_note: "38 000 € brut par an", salary_hidden: true })).toBe(UNKNOWN_JOB_INFO);
+    expect(modelJobAnswer("salary", {
+      ...job, salary_note: "38 000 € brut par an", salary_hidden: true, job_origin: "brief_import",
+      prompt_overrides: { v: 1, sections: { job_context: "Salaire 38 000 € brut par an. Télétravail deux jours." } },
+    })).toBe(UNKNOWN_JOB_INFO);
   });
 
   it("keeps the scripted interviewer from naming it", () => {

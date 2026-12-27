@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { requireRecruiter } from "@/lib/auth/dal";
+import { attachAgencySessions, candidatesOfSessions } from "@/lib/ats/candidates";
 import { listJobs, listSessions } from "@/lib/db";
+import { candidatesAvailable } from "@/lib/db/ats";
 import type { InterviewSession } from "@/lib/db/types";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +39,9 @@ export default function SessionsPage({ searchParams }: PageProps<"/recruiter/ses
 
 async function Sessions({ searchParams }: Pick<PageProps<"/recruiter/sessions">, "searchParams">) {
   const [recruiter, params] = await Promise.all([requireRecruiter(), searchParams]);
+  await attachAgencySessions(recruiter.agency.id);
   const [sessions, jobs] = await Promise.all([listSessions(recruiter.agency.id), listJobs(recruiter.agency.id)]);
+  const people = await candidatesOfSessions(recruiter.agency.id, sessions);
   const active = FILTERS.find((f) => f.id === params.statut) ?? FILTERS[0];
   const shown = sessions.filter(active.match);
   const jobTitles = new Map(jobs.map((job) => [job.id, job.title]));
@@ -50,11 +54,17 @@ async function Sessions({ searchParams }: Pick<PageProps<"/recruiter/sessions">,
             <MessagesSquareIcon />
           </EmptyMedia>
           <EmptyTitle>Aucun entretien</EmptyTitle>
-          <EmptyDescription>Invitez un candidat depuis la fiche d’un poste ouvert.</EmptyDescription>
+          <EmptyDescription>
+            {candidatesAvailable()
+              ? "Invitez un candidat depuis la page Candidats, sur un poste ouvert."
+              : "Invitez un candidat depuis la fiche d’un poste ouvert."}
+          </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button asChild>
-            <Link href="/recruiter/jobs">Voir les postes</Link>
+            <Link href={candidatesAvailable() ? "/recruiter/candidates" : "/recruiter/jobs"}>
+              {candidatesAvailable() ? "Voir les candidats" : "Voir les postes"}
+            </Link>
           </Button>
         </EmptyContent>
       </Empty>
@@ -85,7 +95,7 @@ async function Sessions({ searchParams }: Pick<PageProps<"/recruiter/sessions">,
       <Card className="py-0">
         <CardContent className="px-2">
           {shown.length ? (
-            <SessionsTable sessions={shown} jobTitles={jobTitles} />
+            <SessionsTable sessions={shown} jobTitles={jobTitles} people={people} />
           ) : (
             <p className="py-10 text-center text-sm text-muted-foreground">Aucun entretien dans cette catégorie.</p>
           )}

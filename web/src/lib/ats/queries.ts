@@ -1,10 +1,12 @@
 import "server-only";
 import { candidateLabel } from "@/lib/ats/candidates";
+import { interviewPreview } from "@/lib/ats/interview-preview";
 import { interviewOrigin, interviewUrl } from "@/lib/ats/links";
 import { matchView } from "@/lib/ats/match-service";
 import { linkState } from "@/lib/ats/stages";
 import type { BoardCard, CandidateFile, CandidateView, LinkView } from "@/lib/ats/views";
-import { getJob, listJobs } from "@/lib/db";
+import { getTranscript, listJobs, listReports } from "@/lib/db";
+import { listReviews } from "@/lib/db/replay";
 import {
   getCandidate, listApplications, listCandidates, listCvs, listSessionsOfApplications,
 } from "@/lib/db/ats";
@@ -28,7 +30,24 @@ const linkView = (session: InterviewSession, origin: string): LinkView => ({
   expiresAt: session.expires_at,
   attemptsUsed: session.attempts_used,
   maxAttempts: session.max_attempts,
+  preview: null,
 });
+
+/** The latest attempt, so the file can show a short reading of the interview. */
+async function withPreview(link: LinkView, session: InterviewSession): Promise<LinkView> {
+  if (session.status === "created") return link;
+  const [reports, transcript, reviews] = await Promise.all([
+    listReports(session.id),
+    getTranscript(session.id),
+    listReviews(session.id),
+  ]);
+  const report = reports.at(-1) ?? null;
+  const review = reviews.find((item) => item.attempt_number === (report?.attempt_number ?? 1))?.criteria;
+  return {
+    ...link,
+    preview: interviewPreview({ status: session.status, report, transcript, review }),
+  };
+}
 
 /** The rows arrive newest first, and stay in this order. */
 function groupBy<T>(rows: T[], key: (row: T) => string | null): Map<string, T[]> {
@@ -43,37 +62,45 @@ function groupBy<T>(rows: T[], key: (row: T) => string | null): Map<string, T[]>
 /** The title that the job has today, or had when it was deleted. */
 const titleOf = (application: Application, job: Job | undefined) => job?.title ?? application.job_title ?? SPONTANEOUS;
 
-/** Cards of a job, or of the spontaneous applications. Archived candidates are left out. */
-export async function loadBoard(agencyId: string, jobId: string | null): Promise<BoardCard[]> {
-  const [job, applications] = await Promise.all([
-    jobId ? getJob(agencyId, jobId) : null,
-    listApplications(agencyId, jobId ? { jobId } : { spontaneous: true }),
-  ]);
+/** Cards of a job, of every job, or of the spontaneous applications. Archived candidates are left out. */
+export async function loadBoard(agencyId: string, jobId: string | null | "all"): Promise<BoardCard[]> {
+  const applications = jobId === "all"
+    ? await listApplications(agencyId, {
+        candidateIds: (await listCandidates(agencyId, { archived: false })).map((candidate) => candidate.id),
+      })
+    : await listApplications(agencyId, jobId ? { jobId } : { spontaneous: true });
   if (!applications.length) return [];
   const candidateIds = applications.map((a) => a.candidate_id);
-  const [candidates, cvs, sessions, origin] = await Promise.all([
+  const [candidates, cvs, sessions, origin, jobs] = await Promise.all([
     listCandidates(agencyId, { archived: false, ids: candidateIds }),
     listCvs(agencyId, candidateIds),
     listSessionsOfApplications(agencyId, applications.map((a) => a.id)),
     interviewOrigin(),
+    listJobs(agencyId),
   ]);
   const candidateById = new Map(candidates.map((c) => [c.id, c]));
+  const jobById = new Map(jobs.map((job) => [job.id, job]));
   const cvsOf = groupBy(cvs, (cv) => cv.candidate_id);
   const sessionsOf = groupBy(sessions, (s) => s.application_id);
 
-  return applications.flatMap((application) => {
+  const cards = await Promise.all(applications.map(async (application) => {
     const candidate = candidateById.get(application.candidate_id);
-    if (!candidate) return [];
+    if (!candidate) return null;
+    const job = application.job_id ? jobById.get(application.job_id) : undefined;
     const newest = sessionsOf.get(application.id)?.[0];
-    return [{
+    return {
       applicationId: application.id,
+      jobId: application.job_id,
+      jobTitle: titleOf(application, job),
+      jobOpen: job?.status === "open",
       stage: application.stage,
       createdAt: application.created_at,
       candidate: candidateView(candidate),
-      match: matchView(application, cvsOf.get(candidate.id)?.[0], job),
-      link: newest ? linkView(newest, origin) : null,
-    }];
-  });
+      match: matchView(application, cvsOf.get(candidate.id)?.[0], job ?? null),
+      link: newest ? await withPreview(linkView(newest, origin), newest) : null,
+    };
+  }));
+  return cards.filter((card) => card !== null);
 }
 
 export async function loadCandidates(
@@ -112,7 +139,7 @@ export async function loadCandidateFile(agencyId: string, candidateId: string): 
     cv: cv
       ? { id: cv.id, filename: cv.filename, hasFile: cv.file_key !== null, addedAt: cv.created_at, profile: cv.profile }
       : null,
-    applications: applications.map((application) => {
+    applications: await Promise.all(applications.map(async (application) => {
       const job = jobById.get(application.job_id ?? "");
       return {
         applicationId: application.id,
@@ -121,8 +148,10 @@ export async function loadCandidateFile(agencyId: string, candidateId: string): 
         jobOpen: job?.status === "open",
         stage: application.stage,
         match: matchView(application, cv, job),
-        links: (sessionsOf.get(application.id) ?? []).map((s) => linkView(s, origin)),
+        links: await Promise.all(
+          (sessionsOf.get(application.id) ?? []).map((session) => withPreview(linkView(session, origin), session)),
+        ),
       };
-    }),
+    })),
   };
 }

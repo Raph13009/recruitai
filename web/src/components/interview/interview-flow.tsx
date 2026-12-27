@@ -41,8 +41,9 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
   const [progress, setProgress] = useState<InterviewProgress>(EMPTY_PROGRESS);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [endReason, setEndReason] = useState<EndReason | null>(null);
-  /** The answer about the recording, or null when the page did not ask. */
-  const [consent, setConsent] = useState<boolean | null>(null);
+  /** True once the candidate accepts recording on the camera page. */
+  const [consent, setConsent] = useState(false);
+  const [declined, setDeclined] = useState(false);
   const [sendingVideo, setSendingVideo] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -100,28 +101,25 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
     setMicMuted(false);
     micMutedRef.current = false;
     setMuted(false);
-    setConsent(null);
+    setConsent(false);
+    setDeclined(false);
     setProgress(EMPTY_PROGRESS);
     setStartedAt(null);
     setStep("brief");
   }, [setMuted]);
 
-  const answerBrief = useCallback(
-    (accepted: boolean | null) => {
-      setConsent(accepted);
-      if (accepted) void startCamera();
-      setStep("lobby");
-    },
-    [startCamera],
-  );
+  const answerBrief = useCallback(() => {
+    void startCamera();
+    setStep("lobby");
+  }, [startCamera]);
 
   /** Must run straight from a click: browsers only let audio and video start on a user gesture. */
   const join = useCallback(
-    (micStream: MediaStream | null) => {
+    (micStream: MediaStream | null, recorded = consent) => {
       if (endingRef.current) return;
       const attempt = { failed: false };
       // The engine owns `micStream` and can stop it, so the recording has its own copy.
-      const toRecord = consent && heldCamera && micStream ? { camera: heldCamera, mic: micStream.clone() } : null;
+      const toRecord = recorded && heldCamera && micStream ? { camera: heldCamera, mic: micStream.clone() } : null;
       setJoinError(null);
       setCallError(null);
       setNotice(null);
@@ -169,7 +167,7 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
         video: videoRef.current,
         micEnabled: true,
         micStream,
-        recording: consent === null ? undefined : { accepted: consent, camera: toRecord !== null },
+        recording: payload.recording_available ? { accepted: recorded, camera: toRecord !== null } : undefined,
         handlers,
       })
         .then(({ engine, needsClick }) => {
@@ -190,20 +188,20 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
           if (!attempt.failed) fail(err instanceof Error ? err.message : "Connexion impossible.");
         });
     },
-    [token, experience.video, end, consent, heldCamera, startRecording, stopRecording, setVoice],
+    [token, experience.video, end, consent, heldCamera, startRecording, stopRecording, setVoice, payload.recording_available],
   );
 
   /**
    * From the waiting room. Mic permission is requested inside this click when needed so iOS
    * keeps the user gesture for getUserMedia + audio unlock.
    */
-  const joinFromLobby = useCallback(() => {
+  const joinFromLobby = useCallback((recorded = false) => {
     micMutedRef.current = false;
     setMicMuted(false);
     setMuted(false);
     // Mic already open: stay synchronous so AudioContext/TTS unlock stay in the gesture.
     if (mic.state === "ready") {
-      join(takeMicStream());
+      join(takeMicStream(), recorded);
       return;
     }
     setJoining(true);
@@ -214,14 +212,30 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
         setJoinError("Autorisez le micro dans la barre d’adresse du navigateur, puis réessayez.");
         return;
       }
-      join(takeMicStream());
+      join(takeMicStream(), recorded);
     });
   }, [join, takeMicStream, enableMic, mic.state, setMuted]);
 
+  const acceptRecording = useCallback(() => {
+    if (!heldCamera) {
+      setJoinError("Activez la caméra pour continuer : l’entretien est enregistré.");
+      return;
+    }
+    setConsent(true);
+    setJoinError(null);
+    joinFromLobby(true);
+  }, [heldCamera, joinFromLobby]);
+
+  const declineRecording = useCallback(() => {
+    setDeclined(true);
+    setConsent(false);
+    setJoinError(null);
+  }, []);
+
   /** After a cut. A recorded call needs the microphone here, to record it again. */
   const rejoin = useCallback(() => {
-    if (consent) void enableMic().then(() => join(takeMicStream()));
-    else join(null);
+    if (consent) void enableMic().then(() => join(takeMicStream(), true));
+    else join(null, false);
   }, [consent, enableMic, join, takeMicStream]);
 
   const toggleMic = useCallback(() => {
@@ -282,10 +296,13 @@ export function InterviewFlow({ payload }: { payload: CandidateSessionPayload })
           payload={payload}
           mic={mic}
           camera={camera}
-          recordingAccepted={consent === true}
+          recordingRequired={payload.recording_available}
+          declined={declined}
           joining={joining}
           error={joinError}
-          onJoin={joinFromLobby}
+          onJoin={() => joinFromLobby(false)}
+          onAcceptRecording={acceptRecording}
+          onDeclineRecording={declineRecording}
         />
       )}
 

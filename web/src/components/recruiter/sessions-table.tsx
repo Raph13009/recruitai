@@ -13,6 +13,7 @@ export function SessionsTable({
   jobTitles,
   compact = false,
   showEmail = false,
+  people,
 }: {
   sessions: InterviewSession[];
   jobTitles?: Map<string, string>;
@@ -20,6 +21,8 @@ export function SessionsTable({
   compact?: boolean;
   /** Show candidate email (job detail / invitations). */
   showEmail?: boolean;
+  /** Candidate file behind the interview. The name shown is the one of the file. */
+  people?: Map<string, { id: string; label: string }>;
 }) {
   const wide = !compact;
   return (
@@ -41,13 +44,15 @@ export function SessionsTable({
       <TableBody>
         {sessions.map((session) => {
           const href = `/recruiter/sessions/${session.id}`;
+          const person = people?.get(session.id);
+          const name = person?.label ?? session.candidate_label;
           const duration = durationSeconds(session);
           const when = session.invited_at ?? session.created_at;
           return (
             <TableRow key={session.id}>
               <TableCell className="max-w-[14rem]">
-                <Link href={href} className="font-medium hover:underline">
-                  <span className="block truncate">{session.candidate_label}</span>
+                <Link href={person ? `/recruiter/candidates/${person.id}` : href} className="font-medium hover:underline">
+                  <span className="block truncate">{name}</span>
                 </Link>
                 {session.is_synthetic && (
                   <Badge variant="outline" className="mt-1 h-4 px-1.5 text-[10px]">
@@ -82,7 +87,7 @@ export function SessionsTable({
                 {compact ? formatShortDate(when) : formatDateTime(when)}
               </TableCell>
               <TableCell>
-                <Link href={href} aria-label={`Ouvrir l'entretien de ${session.candidate_label}`} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+                <Link href={href} aria-label={`Ouvrir l'entretien de ${name}`} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
                   <ChevronRightIcon className="size-4" />
                 </Link>
               </TableCell>

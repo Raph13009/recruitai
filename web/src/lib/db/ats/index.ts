@@ -40,3 +40,4 @@ export const listSessionsWithoutRecord: AtsStore["listSessionsWithoutRecord"] = 
 export const listOldSessionsWithoutRecord: AtsStore["listOldSessionsWithoutRecord"] = async (...a) =>
   store().listOldSessionsWithoutRecord(...a);
 export const updateLink: AtsStore["updateLink"] = async (...a) => store().updateLink(...a);
+export const linkSession: AtsStore["linkSession"] = async (...a) => store().linkSession(...a);

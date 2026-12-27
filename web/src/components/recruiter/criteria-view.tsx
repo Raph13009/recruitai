@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Loader2Icon, PencilIcon, RotateCcwIcon } from "lucide-react";
 import { EMPTY_FORM } from "@/app/actions/form-state";
 import { setCriterionLevel } from "@/app/actions/reviews";
-import { Proof, type SeekProps } from "@/components/recruiter/proof";
+import { MomentButton, type SeekProps } from "@/components/recruiter/proof";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,8 +53,22 @@ export function CriteriaView({
                   )}
                   <LevelMenu attemptKey={attemptKey} criterion={criterion} label={label} changed={changed !== null} current={changed ?? criterion.level} />
                 </div>
-                {criterion.evidence.length > 0 && (
-                  <Proof discreet label={label} statement={criterion.justification} evidence={criterion.evidence} {...seek} />
+                {criterion.justification && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <span className="leading-relaxed text-muted-foreground">{criterion.justification}</span>
+                    {[...new Set(criterion.evidence.map((item) => item.turn_id))]
+                      .map((turnId) => seek.momentOf(turnId))
+                      .filter((moment): moment is NonNullable<typeof moment> => moment !== null)
+                      .map((moment, i, moments) => (
+                        <MomentButton
+                          key={i}
+                          label={label}
+                          moment={moment}
+                          number={moments.length > 1 ? i + 1 : null}
+                          onSeek={seek.onSeek}
+                        />
+                      ))}
+                  </div>
                 )}
               </dd>
             </div>

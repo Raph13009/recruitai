@@ -9,7 +9,7 @@ import type { BoardCard } from "@/lib/ats/views";
 import { formatShortDate } from "@/lib/format";
 
 /** The same cards as the board, one per line, already sorted. */
-export function BoardList({ cards, actions }: { cards: BoardCard[]; actions: CardActions }) {
+export function BoardList({ cards, actions, showJob = false }: { cards: BoardCard[]; actions: CardActions; showJob?: boolean }) {
   return (
     <Card className="py-0">
       <CardContent className="px-2">
@@ -17,6 +17,7 @@ export function BoardList({ cards, actions }: { cards: BoardCard[]; actions: Car
           <TableHeader>
             <TableRow>
               <TableHead>Candidat</TableHead>
+              {showJob && <TableHead className="hidden md:table-cell">Poste</TableHead>}
               <TableHead className="hidden md:table-cell">Matching</TableHead>
               <TableHead className="hidden sm:table-cell">Étape</TableHead>
               <TableHead className="hidden sm:table-cell">Ajouté le</TableHead>
@@ -40,11 +41,17 @@ export function BoardList({ cards, actions }: { cards: BoardCard[]; actions: Car
                   {card.candidate.email && card.candidate.email !== card.candidate.label && (
                     <span className="block truncate text-xs text-muted-foreground">{card.candidate.email}</span>
                   )}
+                  {showJob && (
+                    <span className="block truncate text-xs text-muted-foreground md:hidden">{card.jobTitle}</span>
+                  )}
                   <span className="block text-xs text-muted-foreground sm:hidden">
                     {STAGE_LABELS[card.stage]} · {formatShortDate(card.createdAt)}
                   </span>
                   <CardBadges card={card} className="mt-1.5 md:hidden" />
                 </TableCell>
+                {showJob && (
+                  <TableCell className="hidden max-w-56 truncate text-muted-foreground md:table-cell">{card.jobTitle}</TableCell>
+                )}
                 <TableCell className="hidden whitespace-normal md:table-cell">
                   <CardBadges card={card} />
                 </TableCell>

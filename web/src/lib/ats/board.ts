@@ -5,6 +5,13 @@ import type { MatchLevel } from "@/lib/db/ats/types";
 
 export const LEVEL_LABELS: Record<MatchLevel, string> = { strong: "Fort", medium: "Moyen", weak: "Faible" };
 
+/** One factual sentence under the level. It describes the CV, and leaves the decision to the recruiter. */
+export const LEVEL_RECAP: Record<MatchLevel, string> = {
+  strong: "Le CV couvre l’essentiel du poste.",
+  medium: "Une partie du poste apparaît dans le CV.",
+  weak: "Le CV montre peu d’éléments du poste.",
+};
+
 export const SORTS = ["matching", "date"] as const;
 export type Sort = (typeof SORTS)[number];
 

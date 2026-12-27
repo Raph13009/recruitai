@@ -167,6 +167,13 @@ it("starts one comparison at a time", async () => {
   expect((await actions.refreshMatch(withoutJob.application.id)).error).toMatch(/poste/);
 });
 
+it("lists every application of the agency on the candidates board", async () => {
+  const { candidate } = await newCandidate(mine);
+  expect(await queries.loadBoard(mine.agencyId, "all")).toMatchObject([
+    { candidate: { id: candidate.id }, jobId: mine.job.id, jobTitle: mine.job.title, jobOpen: true },
+  ]);
+});
+
 it("hides an archived candidate from the board, not from the list", async () => {
   const { candidate } = await newCandidate(mine);
   await actions.setArchived(candidate.id, true);
@@ -183,7 +190,7 @@ describe("interview links", () => {
     const { application, candidate } = await newCandidate(mine);
     await ats.updateCandidate(mine.agencyId, candidate.id, { last_contact_at: "2026-01-01T00:00:00.000Z" });
     const result = await invite(application.id);
-    expect(result).toMatchObject({ email: candidate.email, greetedAs: "Madame Martin", maxAttempts: 1 });
+    expect(result).toMatchObject({ email: candidate.email, greetedAs: "Léa", maxAttempts: 1 });
     const session = await link(result.sessionId!);
     expect(result.link).toBe(`https://app.example.test/interview/${session.token}`);
     expect(session).toMatchObject({
@@ -359,4 +366,33 @@ it("shows the whole file of a candidate, even when the job is gone", async () =>
   await db.ensureStarterJobs(mine.agencyId);
   expect((await queries.loadCandidateFile(mine.agencyId, candidate.id))!.applications)
     .toMatchObject([{ jobId: null, jobTitle: mine.job.title, jobOpen: false, match: { state: "no_job" } }]);
+});
+
+it("creates the candidate from an interview that had none, with the name and the e-mail", async () => {
+  const { attachSession } = await import("@/lib/ats/candidates");
+  const orphan = (await db.createSession(mine.agencyId, {
+    jobId: mine.job.id,
+    candidateEmail: "Lea@Example.test",
+    candidateLabel: "Léa Martin",
+    candidate: person,
+  }))!;
+  expect(orphan.application_id).toBeNull();
+  const linked = await attachSession(orphan);
+  const [candidate] = await ats.listCandidates(mine.agencyId);
+  expect(candidate).toMatchObject({ email: "lea@example.test", ...person });
+  expect(linked.application_id).toBeTruthy();
+  expect(await board()).toMatchObject([{ candidate: { id: candidate.id, label: "Léa Martin" }, stage: "interview_sent" }]);
+  expect(await attachSession(linked)).toMatchObject({ id: linked.id, application_id: linked.application_id });
+  expect(await ats.listCandidates(mine.agencyId)).toHaveLength(1);
+});
+
+it("fills an empty candidate record from the interview already linked to it", async () => {
+  const { attachSession } = await import("@/lib/ats/candidates");
+  const { candidate, application } = await newCandidate(mine, { email: "lea@example.test" });
+  await ats.updateCandidate(mine.agencyId, candidate.id, { first_name: null, last_name: null, civility: null });
+  const session = (await db.createSession(mine.agencyId, {
+    jobId: mine.job.id, applicationId: application.id, candidateEmail: candidate.email ?? undefined, candidate: person,
+  }))!;
+  await attachSession(session);
+  expect(await ats.getCandidate(mine.agencyId, candidate.id)).toMatchObject(person);
 });

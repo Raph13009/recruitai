@@ -11,7 +11,6 @@ import {
   type PromptOverridesV1,
   type PromptSectionKey,
   sanitizePromptOverrides,
-  storedOpening,
 } from "@/lib/prompt-packs/sections";
 
 export type { PackSectionSnapshot };
@@ -99,8 +98,8 @@ function openingBlock(openingLine: string, fromAgency: boolean): string {
   );
 }
 
-function resolveOpeningTemplate(pack: PromptPackMeta, overrides?: PromptOverridesV1 | null): string {
-  return storedOpening(overrides?.opening_template) ?? pack.openingTemplate;
+function resolveOpeningTemplate(pack: PromptPackMeta): string {
+  return pack.openingTemplate;
 }
 
 /**
@@ -133,7 +132,7 @@ export function loadPackSectionSnapshots(
   return {
     pack,
     defaultOpeningTemplate: pack.openingTemplate,
-    openingTemplate: resolveOpeningTemplate(pack, overrides),
+    openingTemplate: resolveOpeningTemplate(pack),
     sections,
   };
 }
@@ -152,7 +151,7 @@ function assembleFromParts(
     parts.push(`\n\n---\n\n## [${def.priority}] ${def.key}\n\n${body}`);
     used.push(def.key);
   }
-  const template = resolveOpeningTemplate(pack, overrides);
+  const template = resolveOpeningTemplate(pack);
   const openingLine = personalizeOpening(template.replaceAll("{persona}", name), candidate);
   const text = `${parts.join("").trim()}\n${openingBlock(openingLine, pack.jobSheet !== undefined || template !== pack.openingTemplate)}`;
   return { text, sections: used, packId: pack.id, openingLine };

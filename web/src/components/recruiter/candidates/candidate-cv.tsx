@@ -1,11 +1,12 @@
 import { FileTextIcon } from "lucide-react";
 import { AddCv } from "@/components/recruiter/candidates/add-cv";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CandidateFile } from "@/lib/ats/views";
 import { formatShortDate } from "@/lib/format";
 
-/** The latest CV: the file, and what was read in it. */
+/** The latest CV: the file, and what was read in it, kept short enough to scan. */
 export function CandidateCv({ candidateId, cv }: { candidateId: string; cv: CandidateFile["cv"] }) {
   if (!cv) {
     return (
@@ -49,7 +50,12 @@ export function CandidateCv({ candidateId, cv }: { candidateId: string; cv: Cand
                 <li key={i} className="py-2.5 first:pt-0">
                   <p className="font-medium">{item.title}</p>
                   <p className="text-muted-foreground">{[item.company, item.period].filter(Boolean).join(" · ")}</p>
-                  {item.description && <p className="mt-1 leading-relaxed">{item.description}</p>}
+                  {item.description && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-muted-foreground">Détail</summary>
+                      <p className="mt-1 leading-relaxed">{item.description}</p>
+                    </details>
+                  )}
                 </li>
               ))}
             </ul>
@@ -69,16 +75,30 @@ export function CandidateCv({ candidateId, cv }: { candidateId: string; cv: Cand
         )}
         {skills.length > 0 && (
           <Part title="Compétences">
-            <p className="leading-relaxed">{skills.join(", ")}</p>
+            <Chips items={skills} />
           </Part>
         )}
         {languages.length > 0 && (
           <Part title="Langues">
-            <p className="leading-relaxed">{languages.join(", ")}</p>
+            <Chips items={languages} />
           </Part>
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function Chips({ items }: { items: string[] }) {
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {items.map((item, i) => (
+        <li key={i}>
+          <Badge variant="outline" className="h-auto max-w-full whitespace-normal py-1 text-left">
+            {item}
+          </Badge>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -19,7 +19,7 @@ export function CandidatePanel({ card, actions, onClose }: { card: BoardCard; ac
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent
-        className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+        className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
         onCloseAutoFocus={() => document.getElementById(cardButtonId(applicationId))?.focus()}
       >
         <SheetHeader className="gap-1.5 pr-12">
@@ -48,7 +48,7 @@ export function CandidatePanel({ card, actions, onClose }: { card: BoardCard; ac
             <InterviewLinks links={card.link ? [card.link] : []} />
             <InterviewLinkButton
               id={panelLinkButtonId(applicationId)}
-              blocker={blockerOf(card, actions.job)}
+              blocker={blockerOf(card)}
               variant={card.link ? "outline" : "default"}
               onClick={() => actions.onCreateLink(applicationId)}
             />

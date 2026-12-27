@@ -110,7 +110,7 @@ export function useCamera(hold = false) {
       current.current = next;
       setStream(next);
     } catch {
-      setError("La caméra n'est pas accessible. Vous pouvez continuer sans.");
+      setError("La caméra n'est pas accessible.");
     } finally {
       pending.current = false;
       setRequesting(false);

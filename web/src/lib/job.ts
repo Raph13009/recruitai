@@ -28,6 +28,8 @@ export const jobFactsSchema = z.object({
   contract: optionalText,
   salary_gross_hourly_eur: z.number().positive().nullish().transform((v) => v ?? null),
   salary_note: optionalText,
+  /** The recruiter still sees the salary. The interviewer does not. */
+  salary_hidden: z.boolean().optional(),
   working_hours: z.array(z.string().min(1)).nullish().transform((v) => v ?? []),
   tasks: optionalText,
   experience: optionalText,

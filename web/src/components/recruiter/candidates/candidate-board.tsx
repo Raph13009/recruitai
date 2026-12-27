@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Columns3Icon, ListIcon, UsersIcon } from "lucide-react";
+import { Columns3Icon, ListIcon, SearchIcon, UsersIcon } from "lucide-react";
 import { moveApplication } from "@/app/actions/candidates";
 import { AddCandidate } from "@/components/recruiter/candidates/add-candidate";
 import { BoardList } from "@/components/recruiter/candidates/board-list";
@@ -14,8 +14,9 @@ import { Kanban } from "@/components/recruiter/candidates/kanban";
 import { reportError, settle } from "@/components/recruiter/candidates/use-action";
 import { useRefreshWhile } from "@/components/recruiter/candidates/use-refresh-while";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { applyMoves, dropSaved, finishMove, NO_MOVES, sortCards, startMove, type Sort } from "@/lib/ats/board";
+import { applyMoves, dropSaved, finishMove, matchesSearch, NO_MOVES, sortCards, startMove, type Sort } from "@/lib/ats/board";
 import { STAGE_LABELS } from "@/lib/ats/stages";
 import type { BoardCard } from "@/lib/ats/views";
 import { cn } from "@/lib/utils";
@@ -33,11 +34,21 @@ function setParam(name: string, value: string, byDefault: string) {
   window.history.replaceState(null, "", url);
 }
 
-/** The candidates of a job, or the spontaneous applications when there is no job. */
-export function CandidateBoard({ cards, job }: { cards: BoardCard[]; job: { id: string; open: boolean } | null }) {
+/** The candidates of a job, of every job, or the spontaneous applications when there is no job. */
+export function CandidateBoard({
+  cards,
+  job,
+  allJobs = false,
+}: {
+  cards: BoardCard[];
+  job: { id: string; open: boolean } | null;
+  /** Agency board: each card keeps its own job, and the title is shown. */
+  allJobs?: boolean;
+}) {
   const params = useSearchParams();
   const list = params.get("vue") === "liste";
   const sort: Sort = params.get("tri") === "date" ? "date" : "matching";
+  const [search, setSearch] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [linkId, setLinkId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState({ text: "", count: 0 });
@@ -50,7 +61,10 @@ export function CandidateBoard({ cards, job }: { cards: BoardCard[]; job: { id: 
     setMoves(dropSaved(moves));
   }
 
-  const shown = useMemo(() => applyMoves(cards, moves), [cards, moves]);
+  const shown = useMemo(
+    () => applyMoves(cards, moves).filter((card) => matchesSearch(card.candidate, search)),
+    [cards, moves, search],
+  );
   const latest = useRef(shown);
   useEffect(() => {
     latest.current = shown;
@@ -59,7 +73,7 @@ export function CandidateBoard({ cards, job }: { cards: BoardCard[]; job: { id: 
   const jobOpen = job?.open;
   const actions = useMemo(
     (): CardActions => ({
-      job: jobOpen === undefined ? null : { open: jobOpen },
+      job: allJobs || jobOpen === undefined ? null : { open: jobOpen },
       onOpen: setOpenId,
       onCreateLink: setLinkId,
       onMove: async (applicationId, stage) => {
@@ -76,7 +90,7 @@ export function CandidateBoard({ cards, job }: { cards: BoardCard[]; job: { id: 
         announce("déplacement refusé, retour à l’étape précédente.");
       },
     }),
-    [jobOpen],
+    [allJobs, jobOpen],
   );
   useRefreshWhile(cards.filter((card) => card.match.state === "pending").map((card) => card.applicationId));
 
@@ -113,14 +127,25 @@ export function CandidateBoard({ cards, job }: { cards: BoardCard[]; job: { id: 
             <NativeSelectOption value="date">Trier par date</NativeSelectOption>
           </NativeSelect>
         )}
+        <div className="relative min-w-40 flex-1 sm:max-w-xs">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Nom ou e-mail"
+            aria-label="Rechercher un candidat par nom ou e-mail"
+            className="bg-card pl-8 pointer-coarse:h-10"
+          />
+        </div>
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           {closed && (
             <p id="ajout-ferme" className="text-sm text-muted-foreground max-sm:w-full">
               Ce poste n’est pas ouvert : vous ne pouvez pas y ajouter de candidats.
             </p>
           )}
-          <AddCandidate jobId={job?.id} blockedBy={closed ? "ajout-ferme" : undefined} />
-          <ImportCvs jobId={job?.id} blockedBy={closed ? "ajout-ferme" : undefined} />
+          <AddCandidate jobId={allJobs ? undefined : job?.id} blockedBy={closed ? "ajout-ferme" : undefined} />
+          <ImportCvs jobId={allJobs ? undefined : job?.id} blockedBy={closed ? "ajout-ferme" : undefined} />
         </div>
       </div>
 
@@ -130,20 +155,26 @@ export function CandidateBoard({ cards, job }: { cards: BoardCard[]; job: { id: 
             <EmptyMedia variant="icon">
               <UsersIcon />
             </EmptyMedia>
-            <EmptyTitle>{job ? "Aucun candidat pour ce poste" : "Aucune candidature spontanée"}</EmptyTitle>
+            <EmptyTitle>
+              {allJobs ? "Aucun candidat" : job ? "Aucun candidat pour ce poste" : "Aucune candidature spontanée"}
+            </EmptyTitle>
             <EmptyDescription>
               {closed
                 ? "Le poste n’est pas ouvert."
-                : job
+                : allJobs || job
                   ? "Importez des CV ou ajoutez une adresse e-mail pour commencer."
                   : "Les candidats ajoutés sans poste apparaissent ici."}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
+      ) : !shown.length ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">Aucun candidat ne correspond à cette recherche.</p>
       ) : list ? (
-        <BoardList cards={sortCards(shown, sort)} actions={actions} />
+        <div className={allJobs ? "max-h-[min(40rem,70dvh)] overflow-y-auto" : "max-h-[min(28rem,50dvh)] overflow-y-auto"}>
+          <BoardList cards={sortCards(shown, sort)} actions={actions} showJob={allJobs} />
+        </div>
       ) : (
-        <Kanban cards={shown} actions={actions} />
+        <Kanban cards={shown} actions={actions} showJob={allJobs} tall={allJobs} />
       )}
 
       <p aria-live="polite" className="sr-only">

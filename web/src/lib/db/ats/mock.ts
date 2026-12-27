@@ -170,4 +170,11 @@ export const mockAts: AtsStore = {
     saveMockDb();
     return clone(normalizeSession(row));
   },
+  async linkSession(agencyId, sessionId, applicationId) {
+    const row = mockDb().sessions.find((s) => s.id === sessionId && s.agency_id === agencyId);
+    if (!row || row.application_id) return null;
+    row.application_id = applicationId;
+    saveMockDb();
+    return clone(normalizeSession(row));
+  },
 };

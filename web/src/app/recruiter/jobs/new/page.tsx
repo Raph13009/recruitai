@@ -27,7 +27,7 @@ async function NewJob() {
     <>
       <PageIntro
         title="Nouveau poste"
-        description="L’IA prépare la fiche et l’entretien. Le poste est ouvert tout de suite, et vous pouvez tout corriger ensuite."
+        description="Déposez le PDF ou collez le texte. Ensuite, vous vérifiez la fiche et les points clés."
       />
       <JobFromBriefForm />
     </>

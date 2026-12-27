@@ -58,7 +58,7 @@ export function InterviewLinkDialog({
       >
         <DialogHeader>
           <DialogTitle className="pr-8 leading-snug">
-            {created.link ? "Lien d’entretien créé" : "Créer un lien d’entretien IA"}
+            {created.link ? "Invitation prête" : "Envoyer l’invitation"}
           </DialogTitle>
           <DialogDescription className="[overflow-wrap:anywhere]">
             {created.link
@@ -129,7 +129,7 @@ export function InterviewLinkDialog({
               </Button>
               <Button type="submit" disabled={pending}>
                 {pending && <Loader2Icon className="animate-spin" />}
-                Créer le lien
+                Créer l’invitation
               </Button>
             </DialogFooter>
           </form>

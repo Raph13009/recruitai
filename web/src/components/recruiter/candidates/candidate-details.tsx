@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { updateCandidateDetails } from "@/app/actions/candidates";
 import { EMPTY_FORM, type FormState } from "@/app/actions/form-state";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -21,42 +20,17 @@ const FIELDS = [
   { name: "phone", label: "Téléphone", type: "tel", max: 40 },
 ] as const;
 
-/** Contact details, read or edited in place. */
+/** Contact line under the name, edited in place. */
 export function CandidateDetails({ candidate }: { candidate: CandidateView }) {
   const [editing, setEditing] = useState(false);
+  const contact = [candidate.email, candidate.phone].filter(Boolean).join(" · ");
+  if (editing) return <EditForm candidate={candidate} onDone={() => setEditing(false)} />;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-lg">Coordonnées</CardTitle>
-        {!editing && (
-          <CardAction>
-            <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
-              <PencilIcon /> Modifier
-            </Button>
-          </CardAction>
-        )}
-      </CardHeader>
-      <CardContent>
-        {editing ? (
-          <EditForm candidate={candidate} onDone={() => setEditing(false)} />
-        ) : (
-          <dl className="divide-y text-sm">
-            <Row label="Civilité" value={candidate.civility && CIVILITIES[candidate.civility]} missing="Non précisée" />
-            {FIELDS.map(({ name, label }) => (
-              <Row key={name} label={label} value={candidate[name]} missing={name === "email" ? "À compléter" : "—"} />
-            ))}
-          </dl>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function Row({ label, value, missing }: { label: string; value: string | null; missing: string }) {
-  return (
-    <div className="grid grid-cols-[6rem_1fr] gap-3 py-2">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="[overflow-wrap:anywhere]">{value ?? <span className="text-muted-foreground">{missing}</span>}</dd>
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+      <p className="[overflow-wrap:anywhere]">{contact || "Aucune adresse e-mail"}</p>
+      <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
+        <PencilIcon /> Modifier
+      </Button>
     </div>
   );
 }
@@ -76,7 +50,7 @@ function EditForm({ candidate, onDone }: { candidate: CandidateView; onDone: () 
   }, EMPTY_FORM);
   return (
     <form
-      className="grid gap-3"
+      className="mt-3 grid max-w-md gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);

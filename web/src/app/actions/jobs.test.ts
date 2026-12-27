@@ -46,7 +46,7 @@ const job = async (id: string) => (await db.getJob(agencyId, id))!;
 const create = async (patch: object = {}) => {
   answers(patch);
   const url = await redirected(paste());
-  expect(url).toMatch(/^\/recruiter\/jobs\/[^/]+\/review$/);
+  expect(url).toMatch(/^\/recruiter\/jobs\/[^/]+$/);
   return job(url.split("/")[3]);
 };
 const newAgency = async (agencyName: string) =>
@@ -70,7 +70,7 @@ describe("creating a job", () => {
     answers();
     const url = await redirected(send());
     const created = await job(url.split("/")[3]);
-    expect(url).toBe(`/recruiter/jobs/${created.id}/review`);
+    expect(url).toBe(`/recruiter/jobs/${created.id}`);
     expect(created).toMatchObject({
       status: "open", title: "Cariste H/F",
       facts: {
@@ -102,7 +102,7 @@ describe("creating a job", () => {
     expect(created.facts).toMatchObject({ location: null, salary_note: null, tasks: null, experience: null });
     expect(created.facts.key_points).toEqual(["Prétentions salariales", "Disponibilité", "Expérience"]);
     gemini.generateGeminiJson.mockResolvedValue('{"job_title":"Cariste"}');
-    expect(await redirected(paste())).toMatch(/review$/);
+    expect(await redirected(paste())).toMatch(/^\/recruiter\/jobs\/[^/]+$/);
     answers({ job_title: null });
     expect((await paste()).error).toContain("Aucun intitulé");
   });
@@ -186,9 +186,10 @@ describe("after the creation", () => {
     expect((await job(created.id)).facts.prompt_overrides).toEqual({
       v: 1, sections: { job_context: "Contexte revu", scenarios: created.facts.prompt_overrides!.sections!.scenarios },
     });
-    expect((await save({ opening_template: "Salut, moi c’est {persona}." })).error).toContain("intelligence artificielle");
+    await save({ opening_template: "Salut, moi c’est {persona}." });
+    expect((await job(created.id)).facts.prompt_overrides?.opening_template).toBeUndefined();
     await save({ opening_template: "Bonjour. {persona}, une intelligence artificielle, vous écoute." });
-    expect((await job(created.id)).facts.prompt_overrides?.opening_template).toContain("vous écoute");
+    expect((await job(created.id)).facts.prompt_overrides?.opening_template).toBeUndefined();
     await save({ reset_all: "1" });
     expect((await job(created.id)).facts.prompt_overrides).toEqual({
       v: 1, sections: { job_context: "Contexte revu", scenarios: created.facts.prompt_overrides!.sections!.scenarios },
@@ -268,14 +269,14 @@ describe("text sent by a browser", () => {
     }
   });
 
-  it("stores nothing but the opening when only the opening changes", async () => {
+  it("ignores an opening sent with the instructions", async () => {
     const baulne = (await db.listJobs(agencyId)).find((j) => !j.facts.job_origin)!;
     const { loadPackSectionSnapshots } = await import("@/lib/prompt-packs/assemble");
     const { sections } = loadPackSectionSnapshots("fideliance_collaborateur_comptable")!;
     const sent = Object.fromEntries(sections.map((s) => [`section_${s.key}`, s.body.replaceAll("\n", "\r\n")]));
     const opening = "Bonjour. Je suis {persona}, une intelligence artificielle.";
     expect(await actions.saveJobPrompt({}, form({ id: baulne.id, opening_template: opening, ...sent }))).toMatchObject({ ok: true });
-    expect((await job(baulne.id)).facts.prompt_overrides).toEqual({ v: 1, opening_template: opening });
+    expect((await job(baulne.id)).facts.prompt_overrides).toBeUndefined();
   });
 
   it("accepts in the form a salary as long as the one of the import", async () => {

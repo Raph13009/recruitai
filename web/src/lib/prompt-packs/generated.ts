@@ -35,7 +35,7 @@ export function generatedPack(job: JobBrief): PromptPackMeta {
     openingTemplate:
       `Bonjour. Je suis {persona}, une intelligence artificielle, et je conduis au nom ${elide(agency)}${agency} ` +
       `votre premier entretien pour le poste ${elide(title)}${title}. ` +
-      "Je vous remercie de votre disponibilité. Comment souhaitez-vous que je m’adresse à vous ?",
+      "Je vous remercie de votre disponibilité.",
     keyPoints: [],
     jobSheet: [jobSheet(job), job.disclaimer && `Note : ${oneLine(job.disclaimer)}`].filter(Boolean).join("\n"),
   };
@@ -68,7 +68,6 @@ export const NEUTRAL_WORDING: Partial<Record<PromptSectionKey, [string, string][
   ],
   interview_flow: [
     ["Compétences professionnelles (relation client, rigueur, outils)", "Compétences professionnelles utiles au poste"],
-    ["présente-toi comme IA pour Fideliance / Collaborateur Comptable", "présente-toi comme IA, au nom de {agency}, pour le poste de la fiche"],
     [
       "privilégier formation, expérience, **un** scénario, disponibilité, questions du candidat, clôture",
       "privilégier les points clés non abordés, **un** scénario, questions du candidat, clôture",

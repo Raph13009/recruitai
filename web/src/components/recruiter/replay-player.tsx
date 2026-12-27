@@ -1,6 +1,7 @@
 "use client";
 
-import { useImperativeHandle, useRef, useState, type Ref } from "react";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { MaximizeIcon, PauseIcon, PlayIcon, Volume2Icon, VolumeXIcon } from "lucide-react";
 import type { InterviewRecording } from "@/lib/db/types";
@@ -24,15 +25,48 @@ export function ReplayPlayer({
   videos: InterviewRecording[];
   markers: Marker[];
 }) {
+  const pathname = usePathname();
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const openedAt = useRef(pathname);
   /** Position to reach once the video knows its length. */
   const wanted = useRef<number | null>(null);
   const [currentId, setCurrentId] = useState(videos[0].id);
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [volume, setVolume] = useState(1);
+  const [rate, setRate] = useState(1);
   const [broken, setBroken] = useState(false);
+
+  const holdVideo = useCallback((node: HTMLVideoElement | null) => {
+    // React clears the ref before the effect cleanup, and a detached video can keep playing.
+    if (!node) video.current?.pause();
+    video.current = node;
+  }, []);
+
+  useEffect(() => {
+    const stop = () => video.current?.pause();
+    const onHide = () => {
+      if (document.hidden) stop();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", stop);
+    // Next can keep this page mounted but hidden after a client navigation.
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry && !entry.isIntersecting) stop();
+    });
+    if (frame.current) observer.observe(frame.current);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", stop);
+      observer.disconnect();
+      stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (pathname !== openedAt.current) video.current?.pause();
+  }, [pathname]);
 
   const current = videos.find((v) => v.id === currentId) ?? videos[0];
   const duration = Math.max(current.duration_seconds ?? 0, 0.1);
@@ -99,7 +133,7 @@ export function ReplayPlayer({
       <div ref={frame} className="flex flex-col overflow-hidden rounded-xl bg-black">
         <video
           key={current.id}
-          ref={video}
+          ref={holdVideo}
           src={`/api/recruiter/recordings/${current.id}/video`}
           preload="metadata"
           playsInline
@@ -109,6 +143,7 @@ export function ReplayPlayer({
           onClick={() => (playing ? video.current?.pause() : start())}
           onLoadedMetadata={(e) => {
             e.currentTarget.volume = volume;
+            e.currentTarget.playbackRate = rate;
             if (wanted.current !== null) e.currentTarget.currentTime = wanted.current;
             wanted.current = null;
           }}
@@ -157,6 +192,22 @@ export function ReplayPlayer({
             <span className="px-1 font-mono text-xs tabular-nums">
               {formatClock(position)} / {formatClock(duration)}
             </span>
+            <button
+              type="button"
+              aria-pressed={rate === 2}
+              aria-label={rate === 2 ? "Revenir à la vitesse normale" : "Lire deux fois plus vite"}
+              onClick={() => {
+                const next = rate === 2 ? 1 : 2;
+                setRate(next);
+                if (video.current) video.current.playbackRate = next;
+              }}
+              className={cn(
+                "ml-1 h-7 rounded-full px-2 text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-white/60",
+                rate === 2 ? "bg-white text-black" : "text-white hover:bg-white/15",
+              )}
+            >
+              ×2
+            </button>
             <button type="button" className={cn(CONTROL, "ml-auto")} onClick={() => changeVolume(volume ? 0 : 1)} aria-label={volume ? "Couper le son" : "Remettre le son"}>
               {volume ? <Volume2Icon /> : <VolumeXIcon />}
             </button>

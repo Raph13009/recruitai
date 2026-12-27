@@ -12,7 +12,9 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { canManageJobs } from "@/lib/auth/permissions";
 import { requireRecruiter } from "@/lib/auth/dal";
+import { attachAgencySessions, candidatesOfSessions } from "@/lib/ats/candidates";
 import { getAgency, getDashboard } from "@/lib/db";
+import { candidatesAvailable } from "@/lib/db/ats";
 import { formatDuration, formatPercent } from "@/lib/format";
 import { plannedExperience } from "@/lib/interview/experience";
 import { cn } from "@/lib/utils";
@@ -34,10 +36,12 @@ export default function DashboardPage({ searchParams }: PageProps<"/recruiter">)
 
 async function Dashboard({ searchParams }: Pick<PageProps<"/recruiter">, "searchParams">) {
   const [recruiter, params] = await Promise.all([requireRecruiter(), searchParams]);
+  await attachAgencySessions(recruiter.agency.id);
   const [{ jobs, sessions, counts }, agency] = await Promise.all([
     getDashboard(recruiter.agency.id),
     getAgency(recruiter.agency.id),
   ]);
+  const people = await candidatesOfSessions(recruiter.agency.id, sessions);
   const firstName = recruiter.full_name.split(/\s+/)[0];
   const manageJobs = canManageJobs(recruiter.role);
   const openJobs = jobs.filter((job) => job.status === "open");
@@ -93,7 +97,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/recruiter">, "search
           </CardHeader>
           <CardContent>
             {sessions.length ? (
-              <SessionsTable sessions={sessions.slice(0, 6)} jobTitles={jobTitles} compact />
+              <SessionsTable sessions={sessions.slice(0, 6)} jobTitles={jobTitles} people={people} compact />
             ) : (
               <p className="py-6 text-center text-sm text-muted-foreground">Aucun entretien pour l’instant.</p>
             )}
@@ -104,7 +108,13 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/recruiter">, "search
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">Postes ouverts</CardTitle>
-              <CardDescription>{openJobs.length ? "Invitez un candidat depuis la fiche du poste." : "Aucun poste ouvert."}</CardDescription>
+              <CardDescription>
+                {openJobs.length
+                  ? candidatesAvailable()
+                    ? "Invitez un candidat depuis la page Candidats."
+                    : "Invitez un candidat depuis la fiche du poste."
+                  : "Aucun poste ouvert."}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               {openJobs.length ? (
@@ -120,7 +130,9 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/recruiter">, "search
                         </p>
                       </div>
                       <Button asChild size="sm" variant="outline">
-                        <Link href={`/recruiter/jobs/${job.id}#inviter`}>Inviter</Link>
+                        <Link href={candidatesAvailable() ? `/recruiter/candidates?poste=${job.id}` : `/recruiter/jobs/${job.id}#inviter`}>
+                          Inviter
+                        </Link>
                       </Button>
                     </li>
                   ))}

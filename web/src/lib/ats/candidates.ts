@@ -3,10 +3,10 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { expiryIn } from "@/lib/ats/expiry";
 import { stageAfter } from "@/lib/ats/stages";
-import { createSession, deleteSession } from "@/lib/db";
+import { createSession, deleteSession, getJob, listSessions } from "@/lib/db";
 import {
-  createApplication, createCandidate, fillCandidate, findCandidateByEmail, getApplication, getCandidate,
-  updateApplication, updateCandidate,
+  candidatesAvailable, createApplication, createCandidate, fillCandidate, findCandidateByEmail, getApplication,
+  getCandidate, linkSession, listApplications, listCandidates, updateApplication, updateCandidate,
 } from "@/lib/db/ats";
 import { DuplicateEmailError, type Application, type Candidate, type CandidateDetails } from "@/lib/db/ats/types";
 import type { InterviewSession, Job } from "@/lib/db/types";
@@ -112,14 +112,100 @@ export async function createLink(input: {
   return session;
 }
 
-/** Call it when an interview ends. Never throws: the report of the candidate matters more. */
-export async function interviewEnded(session: Pick<InterviewSession, "agency_id" | "application_id">): Promise<void> {
-  if (!session.application_id) return;
+const identityOf = (session: InterviewSession): CandidateIdentity => {
+  const identity = {
+    civility: session.candidate_civility,
+    first_name: session.candidate_first_name,
+    last_name: session.candidate_last_name,
+  };
+  if (identity.first_name || identity.last_name) return identity;
+  const label = session.candidate_label.trim();
+  if (!label || label.includes("@") || /^candidat\b/i.test(label)) return identity;
+  return { ...identity, last_name: label };
+};
+
+const emailOf = (session: InterviewSession) => session.candidate_email?.trim().toLowerCase() || null;
+
+/** Copies onto the record what the interview already knows and the record does not. */
+async function remember(candidate: Candidate, session: InterviewSession): Promise<void> {
+  if (candidate.erasing_at) return;
+  const identity = typedOnly(identityOf(session));
+  const email = emailOf(session);
   try {
+    await fillCandidate(candidate.agency_id, candidate.id, {
+      ...identity,
+      ...(!candidate.email && email ? { email } : {}),
+    });
+  } catch (err) {
+    if (!(err instanceof DuplicateEmailError)) throw err;
+    await fillCandidate(candidate.agency_id, candidate.id, identity);
+  }
+}
+
+/**
+ * An interview always belongs to a candidate. A link created before the record existed gets one,
+ * with the name and e-mail already on the interview.
+ */
+export async function attachSession(session: InterviewSession): Promise<InterviewSession> {
+  if (!candidatesAvailable() || session.is_synthetic) return session;
+  const identity = identityOf(session);
+  if (session.application_id) {
     const application = await getApplication(session.agency_id, session.application_id);
+    const candidate = application && (await getCandidate(session.agency_id, application.candidate_id));
+    if (candidate) await remember(candidate, session);
+    return session;
+  }
+  const { candidate } = await findOrCreateCandidate(session.agency_id, { ...identity, email: emailOf(session), phone: null });
+  if (candidate.erasing_at) return session;
+  await remember(candidate, session);
+  const job = await getJob(session.agency_id, session.job_id);
+  const application = await applyTo(candidate, job);
+  const linked = (await linkSession(session.agency_id, session.id, application.id)) ?? session;
+  await advance(application, session.status === "completed" ? "interview_done" : "interview_sent");
+  return linked;
+}
+
+/** Links every interview of the agency that has no candidate yet. */
+export async function attachAgencySessions(agencyId: string): Promise<void> {
+  if (!candidatesAvailable()) return;
+  const sessions = await listSessions(agencyId);
+  for (const session of sessions) {
+    try {
+      await attachSession(session);
+    } catch (err) {
+      console.error("[candidates] interview not linked", { session: session.id, err });
+    }
+  }
+}
+
+/** The candidate file behind each interview, for the lists. */
+export async function candidatesOfSessions(
+  agencyId: string, sessions: Pick<InterviewSession, "id" | "application_id">[],
+): Promise<Map<string, { id: string; label: string }>> {
+  const found = new Map<string, { id: string; label: string }>();
+  if (!candidatesAvailable()) return found;
+  const applicationIds = [...new Set(sessions.map((session) => session.application_id).filter((id) => id !== null))];
+  if (!applicationIds.length) return found;
+  const candidates = new Map((await listCandidates(agencyId)).map((candidate) => [candidate.id, candidate]));
+  const applications = await listApplications(agencyId, { candidateIds: [...candidates.keys()] });
+  const byApplication = new Map(applications.map((application) => [application.id, application]));
+  for (const session of sessions) {
+    const application = session.application_id ? byApplication.get(session.application_id) : null;
+    const candidate = application && candidates.get(application.candidate_id);
+    if (candidate) found.set(session.id, { id: candidate.id, label: candidateLabel(candidate) });
+  }
+  return found;
+}
+
+/** Call it when an interview ends. Never throws: the report of the candidate matters more. */
+export async function interviewEnded(session: InterviewSession): Promise<void> {
+  try {
+    const linked = await attachSession(session);
+    if (!linked.application_id) return;
+    const application = await getApplication(linked.agency_id, linked.application_id);
     if (!application) return;
     await advance(application, "interview_done");
-    await updateCandidate(session.agency_id, application.candidate_id, { last_contact_at: now() });
+    await updateCandidate(linked.agency_id, application.candidate_id, { last_contact_at: now() });
   } catch (err) {
     console.error("[candidates] end of the interview not noted", { application: session.application_id, err });
   }

@@ -1,10 +1,9 @@
 import { personalizeOpening, type CandidateIdentity } from "@/lib/interview/greeting";
 import type { CandidateMemory } from "@/lib/interview/memory";
 import type { JobBrief } from "@/lib/job";
-import { jobSheet } from "@/lib/job-sheet";
+import { forInterviewer, jobSheet } from "@/lib/job-sheet";
 import { voiceGender } from "@/lib/interview/voices";
 import { jobPack } from "@/lib/prompt-packs/registry";
-import { storedOpening } from "@/lib/prompt-packs/sections";
 
 export const DEFAULT_PERSONA = "Camille";
 
@@ -13,7 +12,7 @@ export const DEFAULT_PERSONA = "Camille";
  * follows the interviewer chosen by the agency.
  */
 export const AI_DISCLOSURE_TEMPLATE =
-  "Vous allez échanger avec {persona}, une IA, et non avec une personne réelle : sa voix et son visage en visio sont générés par ordinateur. L'IA pose quelques questions sur votre expérience et vos disponibilités. Après l'entretien, une IA résume vos réponses pour le recruteur, avec une appréciation par critère du poste : ni note globale, ni classement, ni décision automatique, ni analyse des émotions, du visage ou du ton de la voix. Une personne de l'agence lit le compte rendu et décide. Le texte de la conversation est conservé. La vidéo n'est enregistrée que si vous l'acceptez.";
+  "Vous allez échanger avec {persona}, une IA, et non avec une personne réelle : sa voix et son visage en visio sont générés par ordinateur. L'IA pose quelques questions sur votre expérience et vos disponibilités. Après l'entretien, une IA résume vos réponses pour le recruteur, avec une appréciation par critère du poste : ni note globale, ni classement, ni décision automatique, ni analyse des émotions, du visage ou du ton de la voix. Une personne de l'agence lit le compte rendu et décide. Le texte de la conversation est conservé. Avant l'appel, on vous demandera si vous acceptez que l'entretien soit enregistré pendant 60 jours, pour une relecture humaine.";
 
 export const renderDisclosure = (template: string, persona: string) =>
   template.replaceAll("{persona}", persona.trim() || DEFAULT_PERSONA);
@@ -36,7 +35,7 @@ function spokenTitle(job: JobBrief): string {
 
 function firstQuestion(job: JobBrief): string {
   const q = (job.first_question ?? "").trim();
-  if (q) return /[.?!]$/.test(q) ? q : `${q}`;
+  if (q) return /[.?!]$/.test(q) ? q : `${q} ?`;
   return `Est-ce que vous avez déjà une expérience proche de ce poste ?`;
 }
 
@@ -52,8 +51,10 @@ export function buildOpeningLine(
 ): string {
   const pack = jobPack(job);
   if (pack) {
-    const template = storedOpening(job.prompt_overrides?.opening_template) ?? pack.openingTemplate;
-    return personalizeOpening(template.replaceAll("{persona}", persona.trim() || "Audrey"), candidate);
+    const template = pack.openingTemplate;
+    const opening = personalizeOpening(template.replaceAll("{persona}", persona.trim() || "Audrey"), candidate);
+    // The greeting alone leaves a silence: the candidate does not know it is their turn.
+    return `${opening} ${firstQuestion(job)}`;
   }
   const title = spokenTitle(job);
   const de = /^[aeiouyàâäéèêëîïôöùûüh]/.test(title) ? "d'" : "de ";
@@ -142,7 +143,7 @@ function behavioralRules(): string {
 - Disponibilité / début : « tout de suite », « immédiatement », « dès que possible », un jour ou une date = réponse complète. Ne redemande PAS « quelle date » juste après.
 - Évite les confirmations inutiles et les reformulations trop longues.
 - Respecte un refus de répondre : note-le factuellement si pertinent, puis propose de continuer ou de clôturer.
-- Si le candidat demande explicitement de terminer : remercie brièvement, explique la suite connue, puis end_interview.
+- Si le candidat demande explicitement de terminer : remercie brièvement, explique la suite connue, termine la phrase, puis end_interview.
 - Après chaque prise de parole du candidat, réponds immédiatement (jamais de silence). Même si la réponse est vide, hors sujet ou grossière : une phrase courte puis une question utile.
 - Insultes / illégal / absurde : refuse fermement en une phrase, ne l'enregistre pas, reprends le fil du poste.`;
 }
@@ -174,7 +175,7 @@ function safeguards(): string {
 
 function closingBlock(): string {
   return `## Closing
-Remercie le candidat. Explique sobrement que le compte rendu sera lu par une personne de l'agence. Ne promets pas de décision. Dis au revoir, puis appelle end_interview.`;
+Remercie le candidat. Explique sobrement que le compte rendu sera lu par une personne de l'agence. Ne promets pas de décision. Dis au revoir jusqu'au bout, puis seulement ensuite appelle end_interview.`;
 }
 
 function leadershipObjectives(job: JobBrief, opening: string): string {
@@ -228,6 +229,7 @@ export function buildSystemInstruction(
   voice?: string,
   candidate?: CandidateIdentity | null,
 ): string {
+  job = forInterviewer(job);
   const opening = buildOpeningLine(job, persona, candidate);
   const objectives =
     job.interview_mode === "short_leadership"

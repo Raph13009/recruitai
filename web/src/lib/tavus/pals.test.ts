@@ -29,6 +29,7 @@ describe("Tavus perception of the candidate", () => {
     await ensure();
     const full = tavus.createPal.mock.calls.map(([body]) => body).find((body) => body.pipeline_mode === "full");
     expect(full?.layers).toMatchObject({ perception: { perception_model: "off" } });
+    expect(full?.disclosure_type).toBe("off");
   });
 
   describe("on an interviewer that already exists", () => {
@@ -39,6 +40,9 @@ describe("Tavus perception of the candidate", () => {
         if (ops.some((op) => op.path === "/system_prompt")) throw new Error("rejected");
       });
       await ensure();
+      expect(tavus.patchPal).toHaveBeenCalledWith("existing", [
+        { op: "replace", path: "/disclosure_type", value: "off" },
+      ]);
       expect(tavus.patchPal).toHaveBeenCalledWith("existing", [PERCEPTION_OFF]);
     });
 
@@ -47,7 +51,7 @@ describe("Tavus perception of the candidate", () => {
       const { TavusApiError } = await import("@/lib/tavus/client");
       tavus.patchPal.mockRejectedValue(new TavusApiError("conflict", 409));
       await expect(ensure()).resolves.toMatchObject({ fullPalId: "existing" });
-      expect(log).toHaveBeenCalledOnce();
+      expect(log).toHaveBeenCalled();
     });
 
     it("does not log when it was already off (304)", async () => {

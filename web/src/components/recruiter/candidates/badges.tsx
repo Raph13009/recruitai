@@ -16,7 +16,15 @@ const LEVEL_STYLES: Record<MatchLevel, string> = {
 };
 
 /** Nothing for a spontaneous application: there is no job to compare with. `short`: under a « Matching » title. */
-export function MatchBadge({ match, short = false }: { match: MatchView; short?: boolean }) {
+export function MatchBadge({
+  match,
+  short = false,
+  compact = false,
+}: {
+  match: MatchView;
+  short?: boolean;
+  compact?: boolean;
+}) {
   if (match.state === "no_job") return null;
   if (match.state === "ready") {
     const { level } = match.match;
@@ -30,8 +38,8 @@ export function MatchBadge({ match, short = false }: { match: MatchView; short?:
   return (
     <Badge className={cn(WRAP, "bg-muted text-muted-foreground")}>
       {match.state === "pending" && <Loader2Icon className="animate-spin motion-reduce:animate-none" />}
-      {match.state === "no_cv" && "Sans CV — Matching indisponible"}
-      {match.state === "pending" && "Matching en cours…"}
+      {match.state === "no_cv" && (compact ? "Sans CV" : "Sans CV — Matching indisponible")}
+      {match.state === "pending" && (compact ? "Matching…" : "Matching en cours…")}
       {match.state === "failed" && "Matching indisponible"}
     </Badge>
   );

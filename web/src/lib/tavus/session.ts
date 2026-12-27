@@ -34,14 +34,14 @@ const TRIAL_MAX_SECONDS = 10 * 60;
 const SPOKEN_OPENING_NOTE = `
 
 ## Ouverture déjà prononcée
-Ta phrase d'ouverture est prononcée automatiquement au début de l'appel. Ne la répète pas et ne salue pas une deuxième fois.`;
+Ta phrase d'ouverture est prononcée automatiquement au début de l'appel, avec la première question. Ne la répète pas, ne te présente pas une deuxième fois, et ne salue pas une deuxième fois. Dès que le candidat parle, réponds.`;
 
 const HANG_UP_NOTE = `
 
 ## Raccrochage obligatoire (outil système Tavus — priorité absolue)
 Quand le candidat veut arrêter (« je dois y aller », « on se revoit plus tard », « au revoir », stop) OU à la fin normale :
-1. Une seule phrase courte : remerciement + au revoir.
-2. Appelle IMMÉDIATEMENT l'outil système end_call (une seule fois) pour COUPER l'appel vidéo.
+1. Une seule phrase courte : remerciement + au revoir. Termine cette phrase jusqu'au bout, sans t'interrompre.
+2. Seulement après avoir dit l'au revoir en entier, appelle une seule fois l'outil système end_call pour fermer l'appel.
 Sans end_call, la visio reste ouverte : c'est une erreur. Ne repose aucune question après l'au revoir.`;
 
 export async function createTavusInterviewSession(input: {

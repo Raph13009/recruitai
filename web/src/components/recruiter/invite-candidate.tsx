@@ -45,7 +45,7 @@ function InviteForm({ jobId, onDone }: { jobId: string; onDone: () => void }) {
           <AttemptsField id={jobId} defaultValue={typed.max_attempts} className="w-full sm:w-28" />
           <Button type="submit" disabled={reserving} className="sm:mb-0.5">
             {reserving && <Loader2Icon className="animate-spin" />}
-            Valider
+            Créer l’invitation
           </Button>
         </div>
       </form>

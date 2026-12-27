@@ -39,6 +39,15 @@ async function saveCache(cache: PalCache) {
   }
 }
 
+async function turnOffDisclosure(palId: string): Promise<void> {
+  try {
+    await patchPal(palId, [{ op: "replace", path: "/disclosure_type", value: "off" }]);
+  } catch (err) {
+    if (err instanceof TavusApiError && err.status === 304) return;
+    console.error("[tavus/pals] disclosure not turned off", err instanceof Error ? err.message : err);
+  }
+}
+
 async function turnOffPerception(palId: string): Promise<void> {
   try {
     await patchPal(palId, [{ op: "add", path: "/layers/perception", value: PERCEPTION_OFF }]);
@@ -78,7 +87,8 @@ export async function ensureRecruitAiPals(systemPrompt: string): Promise<{ fullP
       pipeline_mode: "full",
       system_prompt: systemPrompt,
       languages: ["fr"],
-      disclosure_type: "always",
+      // The brief and the opening already say it is an AI. Tavus would otherwise say it first, and the greeting would repeat it.
+      disclosure_type: "off",
       default_face_id: defaultFaceId,
       layers: {
         perception: PERCEPTION_OFF,
@@ -98,6 +108,7 @@ export async function ensureRecruitAiPals(systemPrompt: string): Promise<{ fullP
       { op: "replace", path: "/system_prompt", value: systemPrompt },
       { op: "replace", path: "/languages", value: ["fr"] },
     ]).catch(() => undefined);
+    await turnOffDisclosure(fullPalId);
     await turnOffPerception(fullPalId);
   }
 

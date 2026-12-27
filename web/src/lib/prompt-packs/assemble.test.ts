@@ -34,7 +34,8 @@ describe("prompt packs", () => {
     });
     expect(packed!.text).toContain("Site : Testville.");
     expect(packed!.text).toContain("guardrails");
-    expect(packed!.openingLine).toBe("Bonjour, je suis Audrey pour Testville.");
+    expect(packed!.openingLine).toMatch(/Audrey.*Fideliance.*collaborateur comptable/i);
+    expect(packed!.openingLine).not.toContain("Testville");
     expect(packed!.sections).toEqual([
       "guardrails",
       "identity",

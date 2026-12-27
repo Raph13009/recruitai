@@ -14,7 +14,7 @@ export const InterviewLinkDialog = dynamic(
 );
 
 /**
- * « Créer un lien d’entretien IA ». When a link cannot be created, the button stays focusable and says why:
+ * « Envoyer l’invitation ». When a link cannot be created, the button stays focusable and says why:
  * a real `disabled` would hide the reason from the keyboard and from touch screens.
  */
 export function InterviewLinkButton({
@@ -31,7 +31,7 @@ export function InterviewLinkButton({
   const [open, setOpen] = useState(false);
   const content = (
     <>
-      <LinkIcon /> Créer un lien d’entretien IA
+      <LinkIcon /> Envoyer l’invitation
     </>
   );
   if (!blocker) {

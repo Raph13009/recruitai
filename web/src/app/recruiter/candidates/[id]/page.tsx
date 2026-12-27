@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BriefcaseIcon } from "lucide-react";
 import { IncompleteBadge } from "@/components/recruiter/candidates/badges";
-import { ArchiveButton, AttachToJob, EraseCandidate } from "@/components/recruiter/candidates/candidate-actions";
+import { CandidateActionsMenu } from "@/components/recruiter/candidates/candidate-actions";
 import { CandidateCv } from "@/components/recruiter/candidates/candidate-cv";
 import { CandidateDetails } from "@/components/recruiter/candidates/candidate-details";
 import { CreateInterviewLink } from "@/components/recruiter/candidates/interview-link-button";
@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { linkBlocker } from "@/lib/ats/board";
+import { attachAgencySessions } from "@/lib/ats/candidates";
 import { loadCandidateFile } from "@/lib/ats/queries";
 import type { CandidateFile, CandidateView } from "@/lib/ats/views";
 import { requireRecruiter } from "@/lib/auth/dal";
@@ -43,6 +44,7 @@ export default function CandidatePage({ params }: PageProps<"/recruiter/candidat
 async function CandidateRecord({ params }: Pick<PageProps<"/recruiter/candidates/[id]">, "params">) {
   const [{ id }, recruiter] = await Promise.all([params, requireRecruiter()]);
   if (!candidatesAvailable()) notFound();
+  await attachAgencySessions(recruiter.agency.id);
   const [file, jobs] = await Promise.all([
     loadCandidateFile(recruiter.agency.id, id),
     listJobs(recruiter.agency.id),
@@ -66,21 +68,21 @@ async function CandidateRecord({ params }: Pick<PageProps<"/recruiter/candidates
           </span>
         }
         actions={
-          <>
-            {!candidate.archived && <AttachToJob candidateId={candidate.id} jobs={attachable} />}
-            <ArchiveButton candidateId={candidate.id} archived={candidate.archived} />
-            {canManageAgency(recruiter.role) && <EraseCandidate candidateId={candidate.id} label={candidate.label} />}
-          </>
+          <CandidateActionsMenu
+            candidateId={candidate.id}
+            label={candidate.label}
+            archived={candidate.archived}
+            jobs={attachable}
+            canErase={canManageAgency(recruiter.role)}
+          />
         }
-      />
+      >
+        <CandidateDetails candidate={candidate} />
+      </PageIntro>
       <RefreshWhile
         pending={applications.filter(({ match }) => match.state === "pending").map(({ applicationId }) => applicationId)}
       />
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(17rem,1fr)_minmax(0,1.7fr)]">
-        <div className="min-w-0 space-y-6">
-          <CandidateDetails candidate={candidate} />
-          <CandidateCv candidateId={candidate.id} cv={cv} />
-        </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(17rem,1fr)]">
         <div className="min-w-0 space-y-6">
           {applications.map((application) => (
             <ApplicationCard key={application.applicationId} application={application} candidate={candidate} />
@@ -92,11 +94,12 @@ async function CandidateRecord({ params }: Pick<PageProps<"/recruiter/candidates
                   <BriefcaseIcon />
                 </EmptyMedia>
                 <EmptyTitle>Aucune candidature</EmptyTitle>
-                <EmptyDescription>Rattachez ce candidat à un poste pour comparer son CV et créer un entretien.</EmptyDescription>
+                <EmptyDescription>Ajoutez ce candidat à un poste pour comparer son CV et créer un entretien.</EmptyDescription>
               </EmptyHeader>
             </Empty>
           )}
         </div>
+        <CandidateCv candidateId={candidate.id} cv={cv} />
       </div>
     </>
   );
@@ -113,7 +116,7 @@ function ApplicationCard({
   const blocker = linkBlocker({ email: candidate.email, hasJob: jobId !== null, jobOpen });
   return (
     <Card>
-      <CardHeader className="gap-3 sm:grid-cols-[1fr_auto]">
+      <CardHeader className="gap-3">
         <CardTitle className="display text-2xl font-semibold [overflow-wrap:anywhere]">
           <h2>
             {jobId ? (
@@ -125,7 +128,14 @@ function ApplicationCard({
             )}
           </h2>
         </CardTitle>
-        <ApplicationStage applicationId={applicationId} stage={stage} />
+        <div className="flex flex-wrap items-center gap-2">
+          <ApplicationStage applicationId={applicationId} stage={stage} />
+          <CreateInterviewLink
+            target={{ applicationId, candidate }}
+            blocker={blocker}
+            variant={links.length ? "outline" : "default"}
+          />
+        </div>
       </CardHeader>
       <CardContent className="space-y-6">
         <MatchPanel applicationId={applicationId} candidateId={candidate.id} match={match} />
@@ -133,11 +143,6 @@ function ApplicationCard({
         <section className="space-y-3">
           <h3 className="text-base font-semibold">Bilan Entretien</h3>
           <InterviewLinks links={links} />
-          <CreateInterviewLink
-            target={{ applicationId, candidate }}
-            blocker={blocker}
-            variant={links.length ? "outline" : "default"}
-          />
         </section>
       </CardContent>
     </Card>

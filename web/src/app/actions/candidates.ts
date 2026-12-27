@@ -21,7 +21,7 @@ import {
   getApplication, getCandidate, listCvs, updateApplication, updateCandidate, updateLink,
 } from "@/lib/db/ats";
 import { DuplicateEmailError } from "@/lib/db/ats/types";
-import { candidateIdentitySchema, CIVILITIES, formalName, optionalName } from "@/lib/interview/greeting";
+import { candidateIdentitySchema, CIVILITIES, optionalName, spokenAddress } from "@/lib/interview/greeting";
 
 // Import of one CV: POST /api/recruiter/candidates/import, multipart with `file` and an optional `jobId`.
 // The answer is an ImportResult. The browser sends one file per request, a few at a time.
@@ -178,7 +178,7 @@ export async function createInterviewLink(_previous: InviteState, form: FormData
   return {
     link: interviewUrl(await interviewOrigin(), session.token),
     email: candidate.email,
-    greetedAs: formalName(identity) ?? undefined,
+    greetedAs: spokenAddress(identity) ?? undefined,
     sessionId: session.id,
     maxAttempts: session.max_attempts,
   };

@@ -85,8 +85,8 @@ Chaque règle : `id` stable · titre · priorité · description · comportement
 - **Titre :** Gestion immédiate des demandes de fin d’entretien
 - **Priorité :** critique
 - **Description :** Stop / raccrocher / devoir partir / « on se revoit plus tard » = fin immédiate.
-- **Comportement :** Remercier brièvement, dire au revoir en **une phrase**, puis appeler **`end_call`** pour **fermer la visio** (sinon l’appel reste ouvert). Ne pas finir le questionnaire. Sur Pipecat (sans Tavus) : même clôture orale puis cesser de parler.
-- **Exemple :** « Je dois y aller » → « Pas de problème, merci, au revoir. » puis `end_call` immédiatement.
+- **Comportement :** Remercier brièvement, dire au revoir en **une phrase terminée**, puis appeler **`end_call`** pour **fermer la visio** (sinon l’appel reste ouvert). Ne pas couper au milieu de la phrase. Ne pas finir le questionnaire. Sur Pipecat (sans Tavus) : même clôture orale puis cesser de parler.
+- **Exemple :** « Je dois y aller » → « Pas de problème, merci, au revoir. » puis `end_call` une fois la phrase terminée.
 - **Tests :** Après demande d’arrêt, aucune nouvelle question métier ; la visio est coupée.
 
 ## GR-10 · pas_de_scoring

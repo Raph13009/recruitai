@@ -20,10 +20,13 @@ export function Lobby({
   payload,
   mic,
   camera,
-  recordingAccepted,
+  recordingRequired,
+  declined,
   joining,
   error,
   onJoin,
+  onAcceptRecording,
+  onDeclineRecording,
 }: {
   payload: CandidateSessionPayload;
   mic: { state: MicState; enable: () => Promise<boolean>; getLevel: () => number };
@@ -34,13 +37,17 @@ export function Lobby({
     requesting?: boolean;
     toggle: () => void;
   };
-  recordingAccepted: boolean;
+  recordingRequired: boolean;
+  declined: boolean;
   joining: boolean;
   error: string | null;
   onJoin: () => void;
+  onAcceptRecording: () => void;
+  onDeclineRecording: () => void;
 }) {
   const { job } = payload;
   const micReady = mic.state === "ready";
+  const cameraReady = camera.on;
 
   return (
     <div className="flex min-h-[calc(100svh-4.5rem)] flex-col items-center justify-center px-4 pb-10 sm:px-6">
@@ -50,7 +57,11 @@ export function Lobby({
           <h1 className="display text-2xl font-semibold leading-tight [overflow-wrap:anywhere] sm:text-3xl">
             {job.title}
           </h1>
-          <p className="mt-2 text-sm text-muted-foreground">Vérifiez votre micro, puis rejoignez l’entretien.</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {recordingRequired
+              ? "Vérifiez votre micro et votre caméra, puis dites si vous êtes prêt à continuer."
+              : "Vérifiez votre micro, puis rejoignez l’entretien."}
+          </p>
         </div>
 
         <section aria-label="Vérification du micro et de la caméra">
@@ -84,7 +95,9 @@ export function Lobby({
                       ? "Activation de la caméra…"
                       : camera.on
                         ? "Couper la caméra"
-                        : "Activer la caméra (facultatif)"
+                        : recordingRequired
+                          ? "Activer la caméra"
+                          : "Activer la caméra (facultatif)"
                   }
                   active={camera.on}
                   busy={camera.requesting === true}
@@ -98,11 +111,11 @@ export function Lobby({
           {!micReady && (
             <p className="mt-2 text-sm text-muted-foreground">{MIC_HELP[mic.state as Exclude<MicState, "ready">]}</p>
           )}
-          {recordingAccepted && (
+          {recordingRequired && !declined && (
             <p role="status" className="mt-2 text-sm text-muted-foreground">
-              {camera.on
-                ? "L’enregistrement commence avec l’entretien."
-                : "Sans caméra, l’entretien n’est pas enregistré en vidéo."}
+              {cameraReady
+                ? "L’enregistrement commence seulement si vous acceptez de continuer."
+                : "Activez la caméra : l’entretien est enregistré pour les recruteurs de l’agence."}
             </p>
           )}
           {camera.error && <p className="mt-1 text-sm text-destructive">{camera.error}</p>}
@@ -114,17 +127,54 @@ export function Lobby({
           </p>
         )}
 
-        <div>
-          <Button
-            size="lg"
-            className="h-11 rounded-full px-6 text-base"
-            onClick={onJoin}
-            disabled={joining || mic.state === "denied" || mic.state === "unavailable"}
-          >
-            {joining ? <Loader2Icon className="animate-spin" /> : <VideoIcon />}
-            {joining ? "Connexion…" : "Rejoindre"}
-          </Button>
-        </div>
+        {declined ? (
+          <div className="rounded-2xl bg-muted/60 p-4 text-sm leading-relaxed">
+            <p className="font-medium">L’entretien ne commence pas.</p>
+            <p className="mt-1 text-muted-foreground">
+              Sans accord, l’enregistrement n’a pas lieu et l’appel n’est pas lancé. Vous pouvez fermer cette page.
+            </p>
+          </div>
+        ) : recordingRequired ? (
+          <section aria-labelledby="ready-title" className="space-y-3 rounded-2xl bg-background/70 p-4 ring-1 ring-foreground/8">
+            <h2 id="ready-title" className="text-base font-semibold">Êtes-vous prêt à continuer ?</h2>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              L’entretien sera enregistré et conservé 60 jours. Seuls les recruteurs de l’agence pourront le revoir,
+              pour une vérification humaine. Aucune décision n’est prise automatiquement.
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                size="lg"
+                className="h-11 rounded-full px-6 text-base"
+                onClick={onAcceptRecording}
+                disabled={joining || mic.state === "denied" || mic.state === "unavailable" || !cameraReady}
+              >
+                {joining ? <Loader2Icon className="animate-spin" /> : null}
+                {joining ? "Connexion…" : "Oui, continuer"}
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-11 rounded-full px-6 text-base"
+                onClick={onDeclineRecording}
+                disabled={joining}
+              >
+                Non
+              </Button>
+            </div>
+          </section>
+        ) : (
+          <div>
+            <Button
+              size="lg"
+              className="h-11 rounded-full px-6 text-base"
+              onClick={onJoin}
+              disabled={joining || mic.state === "denied" || mic.state === "unavailable"}
+            >
+              {joining ? <Loader2Icon className="animate-spin" /> : <VideoIcon />}
+              {joining ? "Connexion…" : "Rejoindre"}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

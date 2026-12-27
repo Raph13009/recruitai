@@ -13,12 +13,12 @@ class FakeStream {
   getAudioTracks = () => this.tracks.filter((t) => t.kind === "audio");
 }
 
-let events: Record<string, () => void>;
+let events: Record<string, (...args: unknown[]) => void>;
 let remoteAudio: ReturnType<typeof track>;
 const call = {
   join: vi.fn(async () => {}), leave: vi.fn(async () => {}), destroy: vi.fn(),
   setLocalAudio: vi.fn(), sendAppMessage: vi.fn(),
-  on: (event: string, handler: () => void) => void (events[event] = handler),
+  on: (event: string, handler: (...args: unknown[]) => void) => void (events[event] = handler),
   participants: () => ({
     a: { session_id: "a", tracks: { video: { persistentTrack: track("v", "video") }, audio: { persistentTrack: remoteAudio } } },
   }),
@@ -28,10 +28,16 @@ beforeEach(() => {
   events = {};
   remoteAudio = track("voice-1");
   daily.createCallObject.mockReset().mockReturnValue(call);
+  call.leave.mockClear();
   vi.stubGlobal("MediaStream", FakeStream);
   vi.stubGlobal("fetch", async () => Response.json({}));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const appMessage = (data: unknown) => events["app-message"]({ data });
 
 const info = {
   provider: "tavus" as const, mode: "full" as const, conversation_id: "c", conversation_url: "https://x",
@@ -39,7 +45,10 @@ const info = {
 };
 const newEngine = () => {
   const onVoiceStream = vi.fn((stream: MediaStream) => void stream);
-  const handlers = { onVoiceStream, onVideo: vi.fn(), onEnded: vi.fn(), onError: vi.fn() } as unknown as EngineHandlers;
+  const handlers = {
+    onVoiceStream, onVideo: vi.fn(), onEnded: vi.fn(), onError: vi.fn(),
+    onAgentSpeaking: vi.fn(), onCandidateSpeaking: vi.fn(), onCaption: vi.fn(), onTurn: vi.fn(),
+  } as unknown as EngineHandlers;
   const video = { play: async () => {}, srcObject: null } as unknown as HTMLVideoElement;
   return { engine: new TavusFullEngine("tok", handlers, video), onVoiceStream };
 };
@@ -69,4 +78,45 @@ it("shares the interviewer's voice once for each track", async () => {
   events["participant-updated"]();
   expect(onVoiceStream).toHaveBeenCalledTimes(2);
   expect(onVoiceStream.mock.calls[1][0].getAudioTracks()).toEqual([remoteAudio]);
+});
+
+it("keeps the call open until the goodbye has finished speaking", async () => {
+  vi.useFakeTimers();
+  const { engine } = newEngine();
+  await engine.connect(info);
+  appMessage({
+    event_type: "conversation.started_speaking",
+    properties: { role: "pal" },
+  });
+  appMessage({
+    event_type: "conversation.tool_call",
+    properties: { name: "end_call", tool_call_id: "t1" },
+  });
+  await Promise.resolve();
+  await vi.advanceTimersByTimeAsync(900);
+  expect(call.leave).not.toHaveBeenCalled();
+  expect(call.sendAppMessage).not.toHaveBeenCalled();
+
+  appMessage({
+    event_type: "conversation.utterance",
+    properties: { role: "replica", speech: "Merci pour cet échange, au revoir." },
+  });
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(call.leave).not.toHaveBeenCalled();
+  expect(call.sendAppMessage).not.toHaveBeenCalled();
+
+  appMessage({
+    event_type: "conversation.stopped_speaking",
+    properties: { role: "pal" },
+  });
+  await vi.advanceTimersByTimeAsync(300);
+  expect(call.leave).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(call.sendAppMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      event_type: "conversation.tool_result",
+      properties: expect.objectContaining({ tool_call_id: "t1" }),
+    }),
+  );
+  await vi.waitFor(() => expect(call.leave).toHaveBeenCalled());
 });

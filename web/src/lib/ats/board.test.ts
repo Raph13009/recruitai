@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyMoves, dropSaved, finishMove, groupByStage, linkBlocker, linkNeedsRenewal, matchesSearch, nearestColumn, NO_MOVES,
-  sortCards, startMove,
+  applyMoves, dropSaved, finishMove, groupByStage, LEVEL_RECAP, linkBlocker, linkNeedsRenewal, matchesSearch, nearestColumn,
+  NO_MOVES, sortCards, startMove,
 } from "@/lib/ats/board";
 import type { Stage } from "@/lib/ats/stages";
 import type { BoardCard, LinkView } from "@/lib/ats/views";
@@ -104,5 +104,13 @@ describe("interview links", () => {
     expect(linkBlocker({ email: "a@b.fr", hasJob: false, jobOpen: false })).toMatch(/Rattachez/);
     expect(linkBlocker({ email: "a@b.fr", hasJob: true, jobOpen: false })).toMatch(/Ouvrez/);
     expect(linkBlocker({ email: "a@b.fr", hasJob: true, jobOpen: true })).toBeNull();
+  });
+});
+
+describe("match recap", () => {
+  it("describes the CV without judging the person", () => {
+    expect(LEVEL_RECAP.strong).toBe("Le CV couvre l’essentiel du poste.");
+    expect(LEVEL_RECAP.medium).toBe("Une partie du poste apparaît dans le CV.");
+    expect(LEVEL_RECAP.weak).toBe("Le CV montre peu d’éléments du poste.");
   });
 });

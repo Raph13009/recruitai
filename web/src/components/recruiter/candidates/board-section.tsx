@@ -1,13 +1,4 @@
-import { CandidateBoard } from "@/components/recruiter/candidates/candidate-board";
 import { Skeleton } from "@/components/ui/skeleton";
-import { loadBoard } from "@/lib/ats/queries";
-import { requireRecruiter } from "@/lib/auth/dal";
-
-/** « Candidats » on a job page. */
-export async function JobCandidates({ job }: { job: { id: string; open: boolean } }) {
-  const { agency } = await requireRecruiter();
-  return <CandidateBoard cards={await loadBoard(agency.id, job.id)} job={job} />;
-}
 
 export function BoardSkeleton() {
   return (

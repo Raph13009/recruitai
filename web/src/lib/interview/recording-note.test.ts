@@ -108,16 +108,17 @@ describe("Tavus prompt", () => {
 
   it("greets the candidate by name, once", async () => {
     const { greeting, context } = await start(pack, true, { candidate: DUPONT });
-    expect(greeting).toMatch(/^Bonjour Monsieur Dupont\. Je suis Audrey, une intelligence artificielle/);
-    expect(greeting).toMatch(/Pouvons-nous commencer \?$/);
-    expect(context).toContain("Tu parles à Monsieur Dupont.");
+    expect(greeting).toMatch(/^Bonjour Paul\. Je suis Audrey, une intelligence artificielle/);
+    expect(greeting).toMatch(/\?$/);
+    expect(greeting).not.toMatch(/adresse/);
+    expect(context).toContain("appelle la personne par son prénom : « Paul »");
     expect(context).toContain("Ne la répète pas");
   });
 
   it("apologises instead of starting over after a cut", async () => {
     const { greeting } = await start(pack, true, { candidate: DUPONT, resume: emptyMemory() });
     expect(greeting).toBe(
-      "Monsieur Dupont, je vous prie de nous excuser pour cette interruption. Pouvons-nous reprendre notre entretien ?",
+      "Paul, je vous prie de nous excuser pour cette interruption. Pouvons-nous reprendre notre entretien ?",
     );
   });
 
@@ -133,7 +134,7 @@ describe("Tavus prompt", () => {
 
 it("promises nothing that the recording contradicts", () => {
   expect(AI_DISCLOSURE_TEMPLATE).not.toContain("jamais l'audio ni la vidéo");
-  expect(AI_DISCLOSURE_TEMPLATE).toContain("La vidéo n'est enregistrée que si vous l'acceptez.");
+  expect(AI_DISCLOSURE_TEMPLATE).toContain("on vous demandera si vous acceptez que l'entretien soit enregistré pendant 60 jours");
   expect(assemblePromptPack(PROMPT_PACKS[0].id, "Audrey")?.text).not.toMatch(/pas d.enregistrement/i);
 });
 

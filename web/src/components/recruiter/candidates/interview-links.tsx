@@ -19,7 +19,9 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import type { LinkView } from "@/lib/ats/views";
+import type { InterviewPreview, LinkView } from "@/lib/ats/views";
+import { LEVEL_LABELS, type CriterionLevel } from "@/lib/interview/criteria";
+import { cn } from "@/lib/utils";
 import { formatShortDate, parisDay } from "@/lib/format";
 
 /** The links of one application, newest first, with the interview each one led to. */
@@ -32,7 +34,7 @@ export function InterviewLinks({ links }: { links: LinkView[] }) {
       {older.length > 0 && (
         <details className="rounded-lg border px-3 py-2">
           <summary className="cursor-pointer font-medium">
-            {older.length > 1 ? `Les ${older.length} liens précédents` : "Le lien précédent"}
+            {older.length > 1 ? `${older.length} entretiens précédents` : "Entretien précédent"}
           </summary>
           <ul className="mt-2 divide-y">
             {older.map((link) => (
@@ -49,25 +51,29 @@ export function InterviewLinks({ links }: { links: LinkView[] }) {
 
 function LinkDetails({ link }: { link: LinkView }) {
   const started = link.status !== "created";
-  const facts = [
-    `Créé le ${formatShortDate(link.createdAt)}`,
-    link.expiresAt && link.state === "active" && `valable jusqu’au ${formatShortDate(link.expiresAt)}`,
-    link.expiresAt && link.state === "expired" && `expiré le ${formatShortDate(link.expiresAt)}`,
-    `${link.attemptsUsed}/${link.maxAttempts} tentative${link.maxAttempts > 1 ? "s" : ""}`,
+  const open = link.state === "active" || link.state === "expired";
+  // A used link adds nothing once the interview is over. Expired and disabled still need to be seen.
+  const linkNote = link.state === "expired" || link.state === "revoked";
+  const status = started
+    ? sessionStatusLabel(link.status, link.endedEarly ? "left" : null)
+    : "Pas encore commencé";
+  const showStatus = !link.preview || (link.preview.state === "ready" && link.endedEarly);
+  const meta = [
+    !started && link.state === "active" && link.expiresAt && `Jusqu’au ${formatShortDate(link.expiresAt)}`,
+    link.state === "expired" && link.expiresAt && `Expiré le ${formatShortDate(link.expiresAt)}`,
+    link.maxAttempts > 1 && `${link.attemptsUsed}/${link.maxAttempts} tentatives`,
   ].filter(Boolean);
+
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-medium">
-          {started
-            ? `Entretien ${sessionStatusLabel(link.status, link.endedEarly ? "left" : null).toLowerCase()}`
-            : "Entretien pas encore commencé"}
-        </span>
-        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-          Lien <LinkStateBadge state={link.state} />
-        </span>
-      </div>
-      <p className="text-muted-foreground">{facts.join(" · ")}</p>
+    <div className="space-y-3">
+      {link.preview && <InterviewRecap preview={link.preview} />}
+      {(showStatus || linkNote || meta.length > 0) && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {showStatus && <span className="font-medium">{status}</span>}
+          {linkNote && <LinkStateBadge state={link.state} />}
+          {meta.length > 0 && <span className="text-muted-foreground">{meta.join(" · ")}</span>}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2 empty:hidden">
         {started && (
           <Button asChild variant="outline" size="sm">
@@ -77,10 +83,80 @@ function LinkDetails({ link }: { link: LinkView }) {
           </Button>
         )}
         {link.state === "active" && <CopyButton value={link.url} label="Copier le lien" size="sm" />}
-        {(link.state === "active" || link.state === "expired") && <ChangeExpiry link={link} />}
+        {open && <ChangeExpiry link={link} />}
         {link.state === "active" && <RevokeLink sessionId={link.sessionId} />}
       </div>
     </div>
+  );
+}
+
+const LEVEL_STYLES: Record<CriterionLevel, string> = {
+  solid: "bg-success/10 text-success",
+  satisfactory: "bg-accent text-accent-foreground",
+  to_explore: "bg-warning/15 text-warning",
+  not_covered: "bg-muted text-muted-foreground",
+};
+
+/** A short reading of the interview: what was said, and the level of each criterion. */
+function InterviewRecap({ preview }: { preview: InterviewPreview }) {
+  if (preview.state !== "ready") {
+    return (
+      <div className="space-y-2">
+        {preview.state === "incomplete" && (
+          <span className="inline-flex rounded-full bg-warning/15 px-2.5 py-1 text-xs font-medium text-warning">Incomplet</span>
+        )}
+        <p>{preview.text}</p>
+        {preview.facts.length > 0 && (
+          <ul className="flex flex-wrap gap-1.5">
+            {preview.facts.map((fact) => (
+              <li key={fact} className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
+                {fact}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      {preview.text && <p>{preview.text}</p>}
+      {preview.criteria.length > 0 && <CriterionChips criteria={preview.criteria} />}
+      {preview.checks.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5">
+          {preview.checks.map((check) => (
+            <li key={check} className="rounded-full bg-warning/10 px-2.5 py-1 text-xs font-medium [overflow-wrap:anywhere]">
+              {check}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** One chip when every criterion has the same level. Otherwise, one chip per criterion. */
+function CriterionChips({ criteria }: { criteria: { label: string; level: CriterionLevel }[] }) {
+  const levels = new Set(criteria.map((criterion) => criterion.level));
+  if (levels.size === 1) {
+    const level = criteria[0].level;
+    return (
+      <span className={cn("inline-flex rounded-full px-2.5 py-1 text-xs font-medium", LEVEL_STYLES[level])}>
+        {LEVEL_LABELS[level]}
+      </span>
+    );
+  }
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {criteria.map((criterion) => (
+        <li
+          key={criterion.label}
+          className={cn("rounded-full px-2.5 py-1 text-xs font-medium", LEVEL_STYLES[criterion.level])}
+        >
+          {criterion.label} · {LEVEL_LABELS[criterion.level]}
+        </li>
+      ))}
+    </ul>
   );
 }
 

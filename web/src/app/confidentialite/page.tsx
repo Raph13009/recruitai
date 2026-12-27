@@ -31,7 +31,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "Ce qui n’est pas conservé",
     body: [
-      "Sans l’accord du candidat, ou sans caméra, ni l’image ni le son de l’entretien ne sont enregistrés. L’entretien se déroule de la même façon.",
+      "Sans l’accord du candidat, l’entretien n’est pas lancé, et ni l’image ni le son ne sont enregistrés. Sans caméra, l’enregistrement ne peut pas commencer.",
       "L’image et le ton de la voix du candidat ne sont jamais analysés : ni visage, ni expression, ni posture, ni émotion, ni personnalité.",
     ],
   },

@@ -59,7 +59,11 @@ export class TavusFullEngine implements InterviewEngine {
   private agentSpeaking = false;
   /** Candidate asked to leave — hang up after the next agent farewell (or timeout). */
   private leaveRequested = false;
+  private hangupWanted = false;
+  private farewellHeard = false;
   private hangupTimer: ReturnType<typeof setTimeout> | null = null;
+  /** end_call arrived while she was still speaking — answer the tool only after the sentence. */
+  private pendingEndCallId: string | null = null;
   private micStream: MediaStream | null = null;
   private voiceTrackId: string | null = null;
 
@@ -170,12 +174,24 @@ export class TavusFullEngine implements InterviewEngine {
     }
   }
 
-  /** Schedule a hard hang-up (Tavus /end + leave Daily). */
-  private scheduleHangUp(delayMs: number) {
+  /** Ask to hang up, then wait until the goodbye has actually been spoken. */
+  private requestHangUp() {
     if (this.closing) return;
+    this.hangupWanted = true;
+    this.armHangUp();
+  }
+
+  private armHangUp() {
+    if (!this.hangupWanted || this.closing) return;
     this.clearHangupTimer();
+    // The last syllable needs a short tail. If she is still talking, or the goodbye
+    // has not been said yet, keep the line open until a speaking event rearms this.
+    const ready = this.farewellHeard && !this.agentSpeaking;
+    // After the first goodbye, leave only a short beat. A final transcript must not restart a long wait.
+    const delayMs = ready ? 500 : this.farewellHeard ? 1_200 : this.agentSpeaking ? 8_000 : 4_000;
     this.hangupTimer = setTimeout(() => {
       this.hangupTimer = null;
+      this.finishEndCallTool(true);
       void this.hangUp({ notifyServer: true });
     }, delayMs);
   }
@@ -184,21 +200,30 @@ export class TavusFullEngine implements InterviewEngine {
     if (this.closing || !CANDIDATE_LEAVE.test(text)) return;
     this.leaveRequested = true;
     // If the agent never says goodbye / never calls end_call, still cut after a short window.
-    this.scheduleHangUp(12_000);
+    this.clearHangupTimer();
+    this.hangupTimer = setTimeout(() => {
+      this.hangupTimer = null;
+      this.requestHangUp();
+    }, 12_000);
   }
 
-  private noteAgentText(text: string, final: boolean) {
-    if (this.closing || !final) return;
-    const farewell = AGENT_FAREWELL.test(text);
-    if (this.leaveRequested && farewell) {
-      // Candidate asked to leave + agent said goodbye → cut after audio finishes.
-      this.scheduleHangUp(1_200);
-      return;
-    }
-    if (farewell && /\bau revoir\b/i.test(text)) {
-      // Normal closing with "au revoir" — force end even without end_call tool.
-      this.scheduleHangUp(2_000);
-    }
+  private noteAgentText(text: string) {
+    if (this.closing || !AGENT_FAREWELL.test(text)) return;
+    this.farewellHeard = true;
+    if (this.leaveRequested || /\bau revoir\b/i.test(text) || this.hangupWanted) this.requestHangUp();
+  }
+
+  private noteAgentSpeaking(speaking: boolean) {
+    this.agentSpeaking = speaking;
+    this.handlers.onAgentSpeaking(speaking);
+    if (this.hangupWanted) this.armHangUp();
+  }
+
+  private finishEndCallTool(force = false) {
+    if (!this.pendingEndCallId || (!force && this.agentSpeaking)) return;
+    const callId = this.pendingEndCallId;
+    this.pendingEndCallId = null;
+    this.sendToolResult(callId, "La phrase d'au revoir est terminée.");
   }
 
   private async hangUp(opts: { notifyServer?: boolean; completeSession?: boolean } = {}) {
@@ -209,6 +234,8 @@ export class TavusFullEngine implements InterviewEngine {
     }
     this.closing = true;
     this.clearHangupTimer();
+    this.agentSpeaking = false;
+    this.finishEndCallTool(true);
     this.flush();
 
     const conversationId = this.conversationId;
@@ -279,18 +306,13 @@ export class TavusFullEngine implements InterviewEngine {
       const role: Role = props.role === "user" ? "candidate" : "agent";
       const text = String(props.speech ?? props.text ?? props.delta ?? "");
       if (!text) return;
-      if (role === "agent") this.agentSpeaking = true;
+      // A final transcript often arrives after the voice has stopped. Only live speech keeps the turn open.
+      if (role === "agent" && type === "conversation.utterance_streaming") this.noteAgentSpeaking(true);
       this.caption(role, text);
+      if (role === "agent") this.noteAgentText(text);
       if (type === "conversation.utterance") {
         this.flush(role);
         if (role === "candidate") this.noteCandidateText(text);
-        if (role === "agent") {
-          this.agentSpeaking = false;
-          this.handlers.onAgentSpeaking(false);
-          this.noteAgentText(text, true);
-        }
-      } else if (role === "agent") {
-        this.handlers.onAgentSpeaking(true);
       }
       return;
     }
@@ -317,16 +339,15 @@ export class TavusFullEngine implements InterviewEngine {
       type.includes("replica.left") ||
       type === "conversation.overlay_closed"
     ) {
-      void this.hangUp({ notifyServer: true });
+      this.requestHangUp();
       return;
     }
 
     if (type.includes("started_speaking") || type.includes("stopped_speaking")) {
       const speaking = type.includes("started");
       const who = String(props.participant ?? props.role ?? "");
-      if (who.includes("replica") || who.includes("agent") || who === "") {
-        this.agentSpeaking = speaking;
-        this.handlers.onAgentSpeaking(speaking);
+      if (who.includes("replica") || who.includes("pal") || who.includes("agent") || who === "") {
+        this.noteAgentSpeaking(speaking);
       } else {
         this.handlers.onCandidateSpeaking(speaking);
       }
@@ -351,8 +372,9 @@ export class TavusFullEngine implements InterviewEngine {
 
     if (hangup) {
       // Tavus expects `output` (not `result`) + conversation_id to resolve the system tool.
-      this.sendToolResult(callId, "Appel terminé.");
-      this.scheduleHangUp(900);
+      // Do not answer or cut yet: the goodbye is often still being spoken when this tool arrives.
+      this.pendingEndCallId = callId;
+      this.requestHangUp();
       return;
     }
 

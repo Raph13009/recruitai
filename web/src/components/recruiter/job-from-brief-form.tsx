@@ -1,10 +1,9 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
-import { useActionState, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { ClipboardPasteIcon, FileTextIcon, Loader2Icon, SparklesIcon, UploadIcon } from "lucide-react";
 import { EMPTY_FORM, type FormState } from "@/app/actions/form-state";
-import { createJobFromBrief } from "@/app/actions/jobs";
 import { keepForm } from "@/components/recruiter/keep-form";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -15,51 +14,72 @@ import { cn } from "@/lib/utils";
 
 const isPdf = (file: File) => file.type.includes("pdf") || file.name.toLowerCase().endsWith(".pdf");
 
-/** A lost connection must not replace the page, and what was pasted with it. */
-async function create(previous: FormState, data: FormData): Promise<FormState> {
+const INTERRUPTED = "La connexion a été interrompue. Vérifiez dans « Postes » si le poste a été créé avant de réessayer.";
+
+/** Same path as a CV upload: the browser posts the form, and the page follows the reply. */
+async function create(data: FormData, go: (href: string) => void): Promise<FormState> {
   try {
-    return await createJobFromBrief(previous, data);
-  } catch (err) {
-    unstable_rethrow(err); // The redirection to the new job.
-    return { error: "La connexion a été interrompue. Vérifiez dans « Postes » si le poste a été créé avant de réessayer." };
+    const res = await fetch("/api/recruiter/jobs/brief", { method: "POST", body: data });
+    const body = (await res.json().catch(() => null)) as { error?: string; redirect?: string } | null;
+    if (res.status === 401) {
+      go("/login");
+      return {};
+    }
+    if (body?.redirect) {
+      go(body.redirect);
+      return {};
+    }
+    return { error: body?.error || INTERRUPTED };
+  } catch {
+    return { error: INTERRUPTED };
   }
 }
 
 /** New job from a PDF or a pasted text. Both give the same result. */
 export function JobFromBriefForm() {
-  const [state, action, pending] = useActionState(create, EMPTY_FORM);
+  const router = useRouter();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const pdf = useRef<File | null>(null);
+  const [state, action, pending] = useActionState(
+    (_previous: FormState, data: FormData) => {
+      if (data.get("source") !== "text") {
+        if (!pdf.current) return Promise.resolve({ error: "Choisissez un fichier PDF." });
+        data.set("brief_pdf", pdf.current);
+      }
+      return create(data, (href) => router.push(href));
+    },
+    EMPTY_FORM,
+  );
   const [source, setSource] = useState("pdf");
   const [file, setFile] = useState<File | null>(null);
   const [length, setLength] = useState(0);
   const [refused, setRefused] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
 
-  const choose = (chosen: File | undefined) => {
+  useEffect(() => {
+    const stop = (event: DragEvent) => {
+      if ([...(event.dataTransfer?.items ?? [])].some((item) => item.kind === "file")) event.preventDefault();
+    };
+    window.addEventListener("dragover", stop);
+    window.addEventListener("drop", stop);
+    return () => {
+      window.removeEventListener("dragover", stop);
+      window.removeEventListener("drop", stop);
+    };
+  }, []);
+
+  const take = (chosen: File | undefined) => {
     const problem = !chosen
-      ? null
+      ? "Déposez un fichier PDF."
       : !isPdf(chosen)
         ? "Importez un fichier PDF."
         : chosen.size > MAX_PDF_BYTES
           ? "Ce PDF est trop volumineux : 4 Mo au plus."
           : null;
+    pdf.current = problem ? null : (chosen ?? null);
     setRefused(problem);
     setFile(problem ? null : (chosen ?? null));
     if (problem && fileInput.current) fileInput.current.value = "";
-  };
-  const drop = (event: React.DragEvent) => {
-    event.preventDefault();
-    setDragOver(false);
-    const dropped = event.dataTransfer.files[0];
-    if (pending || !dropped || !fileInput.current) return;
-    const transfer = new DataTransfer();
-    transfer.items.add(dropped);
-    fileInput.current.files = transfer.files;
-    choose(dropped);
-  };
-  const over = (event: React.DragEvent) => {
-    event.preventDefault();
-    setDragOver(true);
   };
 
   const ready = source === "pdf" ? Boolean(file) : length >= MIN_BRIEF_TEXT && length <= MAX_BRIEF_TEXT;
@@ -78,31 +98,43 @@ export function JobFromBriefForm() {
           </TabsTrigger>
         </TabsList>
 
-        {/* Both stay mounted: nothing is lost when switching. */}
         <TabsContent value="pdf" forceMount className="data-[state=inactive]:hidden">
-          <input
-            ref={fileInput}
-            id="brief_pdf"
-            name="brief_pdf"
-            type="file"
-            accept="application/pdf,.pdf"
-            className="peer sr-only"
-            onChange={(event) => choose(event.target.files?.[0])}
-          />
           <label
-            htmlFor="brief_pdf"
-            onDragEnter={over}
-            onDragOver={over}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={drop}
+            onDragEnter={(event) => {
+              event.preventDefault();
+              setDragOver(true);
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "copy";
+              setDragOver(true);
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragOver(false);
+              if (!pending) take(event.dataTransfer.files[0]);
+            }}
             className={cn(
-              "flex min-h-56 cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50",
+              "flex min-h-56 cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors",
               dragOver
                 ? "border-primary bg-accent/60"
                 : "border-muted-foreground/25 bg-muted/30 hover:border-primary/50 hover:bg-muted/50",
               pending && "pointer-events-none opacity-60",
             )}
           >
+            <input
+              ref={fileInput}
+              id="brief_pdf"
+              name="brief_pdf"
+              type="file"
+              accept="application/pdf,.pdf"
+              className="sr-only"
+              disabled={pending}
+              onChange={(event) => take(event.target.files?.[0])}
+            />
             <span className="grid size-14 place-items-center rounded-2xl bg-background shadow-sm ring-1 ring-foreground/10">
               <UploadIcon className="size-7 text-muted-foreground" />
             </span>

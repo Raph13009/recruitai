@@ -4,11 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { InfoIcon, Trash2Icon } from "lucide-react";
 import { removeAttemptVideos } from "@/app/actions/recordings";
-import { AnalysisView, IncompleteView, type AnalysisProgress } from "@/components/recruiter/analysis-view";
+import { AnalysisView, DeclaredOnly, IncompleteView, type AnalysisProgress } from "@/components/recruiter/analysis-view";
 import type { AttemptPane, AttemptReplay } from "@/components/recruiter/attempt-panes";
 import { NotesCard, type NotesDraftProps } from "@/components/recruiter/notes-card";
 import { ReplayPlayer, type Marker, type ReplayHandle } from "@/components/recruiter/replay-player";
-import { ReportView, TranscriptView } from "@/components/recruiter/report-view";
+import { TranscriptView } from "@/components/recruiter/report-view";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -18,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { contradictionsOf } from "@/lib/interview/contradictions";
 import { AI_LIMITS_NOTICE, criterionLabel } from "@/lib/interview/criteria";
 import type { InterviewReport } from "@/lib/interview/report";
+import { leftoverFacts } from "@/lib/interview/subject-facts";
 import { momentFor, type Moment, type ReplayState } from "@/lib/recording/moments";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +33,7 @@ const NO_VIDEO: Record<Exclude<ReplayState, "ready" | "none">, string> = {
   failed: "La vidéo n’a pas pu être enregistrée",
 };
 
-export type ReviewedSession = { id: string; jobId: string; candidateEmail: string | null };
+export type ReviewedSession = { id: string; jobId: string; candidateEmail: string | null; inviteHref: string };
 
 /** One finished attempt: analysis, notes, video, factual report, transcript. Each proof plays its moment. */
 export function AttemptReview({
@@ -89,7 +90,16 @@ export function AttemptReview({
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
       <div className={cn("min-w-0 space-y-6", !showVideo && "lg:col-span-2")}>
         {pane.incomplete ? (
-          <IncompleteView jobId={session.jobId} candidateEmail={session.candidateEmail} />
+          <>
+            <IncompleteView inviteHref={session.inviteHref} candidateEmail={session.candidateEmail} />
+            {(leftoverFacts([], report).length > 0 || report.points_to_review.length > 0 || report.not_collected.length > 0) && (
+              <Card>
+                <CardContent>
+                  <DeclaredOnly report={report} />
+                </CardContent>
+              </Card>
+            )}
+          </>
         ) : (
           <AnalysisView
             analysis={analysis}
@@ -100,17 +110,23 @@ export function AttemptReview({
             review={review?.criteria}
             momentOf={momentOf}
             onSeek={onSeek}
+            report={report}
           />
         )}
         <NotesCard attemptKey={attemptKey} review={review} {...notes} />
       </div>
       {showVideo && (
-        <div className="min-w-0 lg:sticky lg:top-20">
+        <div className="min-w-0 lg:sticky lg:top-20 lg:row-span-2">
           <VideoCard sessionId={session.id} attempt={pane.attempt} replay={replay} markers={markers} player={player} />
         </div>
       )}
-      <ReportView report={report} />
-      <TranscriptView turns={transcript} persona={persona} momentOf={momentOf} onSeek={onSeek} />
+      <TranscriptView
+        turns={transcript}
+        persona={persona}
+        momentOf={momentOf}
+        onSeek={onSeek}
+        className={showVideo ? "lg:col-start-1" : "lg:col-span-2"}
+      />
       {analysis && (
         <p className="flex items-start gap-2 rounded-xl bg-muted/60 px-4 py-3 text-xs leading-relaxed text-muted-foreground lg:col-span-2">
           <InfoIcon className="mt-0.5 size-3.5 shrink-0" /> {AI_LIMITS_NOTICE}

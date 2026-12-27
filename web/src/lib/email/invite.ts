@@ -3,7 +3,7 @@ import { Resend } from "resend";
 import { formatLastDay } from "@/lib/ats/expiry";
 import { resendFromAddress } from "@/lib/email/from";
 import { env } from "@/lib/env";
-import { formalGreeting, type CandidateIdentity } from "@/lib/interview/greeting";
+import { formalName, type CandidateIdentity } from "@/lib/interview/greeting";
 
 export interface InviteEmailInput {
   to: string;
@@ -39,7 +39,8 @@ function attemptsHtml(maxAttempts: number): string {
 export function buildInviteEmail(input: InviteEmailInput): { subject: string; text: string; html: string } {
   const maxAttempts = Math.min(5, Math.max(1, input.maxAttempts ?? 1));
   const subject = `Invitation à l’entretien : ${input.jobTitle}`;
-  const hello = `${formalGreeting(input.candidate)},`;
+  const name = formalName(input.candidate);
+  const hello = `${name ? `Bonjour ${name}` : "Bonjour"},`;
   const lastDay = input.expiresAt ? formatLastDay(input.expiresAt) : null;
   const text = [
     hello,

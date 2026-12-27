@@ -33,7 +33,7 @@ export const PROMPT_PACKS: PromptPackMeta[] = [
     openingTemplate:
       "Bonjour. Je suis {persona}, une intelligence artificielle, et je conduis au nom de Fideliance " +
       "votre premier entretien pour le poste de collaborateur comptable à Baulne. " +
-      "Je vous remercie de votre disponibilité. Comment souhaitez-vous que je m’adresse à vous ?",
+      "Je vous remercie de votre disponibilité.",
     keyPoints: [
       "Motivation pour le poste", "Formation en comptabilité", "Expérience en structure comparable",
       "Relation client", "Rigueur et organisation", "Pack Office", "CEGID", "Disponibilité",

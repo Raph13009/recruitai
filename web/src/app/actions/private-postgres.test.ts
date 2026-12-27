@@ -32,7 +32,7 @@ it("invites, sends and closes an interview", async () => {
   const invited = await sessions.reserveInvite({}, formOf({
     jobId: agency.job.id, email: "Lea@Example.test", civility: "madame", first_name: "Léa", last_name: "Martin",
   }));
-  expect(invited).toMatchObject({ email: "lea@example.test", greetedAs: "Madame Martin", maxAttempts: 1 });
+  expect(invited).toMatchObject({ email: "lea@example.test", greetedAs: "Léa", maxAttempts: 1 });
   const session = (await db.getSession(agency.agencyId, invited.sessionId!))!;
   expect(session).toMatchObject({
     application_id: null, candidate_email: "lea@example.test", candidate_last_name: "Martin", candidate_label: "Léa Martin",

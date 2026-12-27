@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { attachSession, candidatesOfSessions } from "@/lib/ats/candidates";
 import { requireRecruiter } from "@/lib/auth/dal";
 import {
   durationSeconds,
@@ -23,6 +24,7 @@ import {
   getTranscript,
   listReports,
 } from "@/lib/db";
+import { candidatesAvailable } from "@/lib/db/ats";
 import { listConsents, listRecordings, listReviews } from "@/lib/db/replay";
 import { formatDateTime, formatDuration } from "@/lib/format";
 
@@ -51,8 +53,11 @@ async function interviewLink(token: string): Promise<string> {
 
 async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id]">, "params">) {
   const [{ id }, recruiter] = await Promise.all([params, requireRecruiter()]);
-  const session = await getSession(recruiter.agency.id, id);
-  if (!session) notFound();
+  const found = await getSession(recruiter.agency.id, id);
+  if (!found) notFound();
+  const session = await attachSession(found);
+  const person = (await candidatesOfSessions(recruiter.agency.id, [session])).get(session.id);
+  const name = person?.label ?? session.candidate_label;
   // Backfill empty factual reports from transcript (Gemini) when live tools recorded nothing.
   await enrichSparseSessionReports(recruiter.agency.id, session.id).catch((err) => {
     console.error("[session] enrichSparseSessionReports failed", err);
@@ -89,7 +94,14 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
     [...panes].reverse().find((p) => p.report)?.attempt
     ?? (attemptsUsed > 0 ? attemptsUsed : 1);
   const hasAnyReport = reports.length > 0;
-  const contact = { id: session.id, jobId: session.job_id, candidateEmail: session.candidate_email };
+  const contact = {
+    id: session.id,
+    jobId: session.job_id,
+    candidateEmail: session.candidate_email,
+    inviteHref: candidatesAvailable()
+      ? `/recruiter/candidates?poste=${session.job_id}`
+      : `/recruiter/jobs/${session.job_id}#inviter`,
+  };
 
   const meta = [
     job && (
@@ -107,7 +119,15 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
   return (
     <>
       <PageIntro
-        title={session.candidate_label}
+        title={
+          person ? (
+            <Link href={`/recruiter/candidates/${person.id}`} className="hover:underline">
+              {name}
+            </Link>
+          ) : (
+            name
+          )
+        }
         description={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <SessionStatusBadge status={session.status} endReason={session.end_reason} />
@@ -128,34 +148,32 @@ async function SessionDetail({ params }: Pick<PageProps<"/recruiter/sessions/[id
                 </Button>
               </form>
             )}
-            <DeleteSessionButton id={session.id} label={session.candidate_label} />
+            <DeleteSessionButton id={session.id} label={name} />
           </>
         }
       />
 
-      <Card className="mb-6">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Lien d’entretien</CardTitle>
-          <CardDescription>
-            {attemptsLeft > 0
-              ? `${attemptsLeft} tentative${attemptsLeft > 1 ? "s" : ""} restante${attemptsLeft > 1 ? "s" : ""} sur ${maxAttempts}.`
-              : `Toutes les tentatives ont été utilisées (${maxAttempts}/${maxAttempts}).`}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <code className="min-w-0 flex-1 truncate rounded-md bg-muted px-3 py-2 text-xs">{link}</code>
-          <div className="flex flex-wrap gap-2">
-            <CopyButton value={link} label="Copier" size="sm" />
-            {linkOpen && (
+      {linkOpen && (
+        <Card className="mb-6">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Lien d’entretien</CardTitle>
+            <CardDescription>
+              {attemptsLeft} tentative{attemptsLeft > 1 ? "s" : ""} restante{attemptsLeft > 1 ? "s" : ""} sur {maxAttempts}.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <code className="min-w-0 flex-1 truncate rounded-md bg-muted px-3 py-2 text-xs">{link}</code>
+            <div className="flex flex-wrap gap-2">
+              <CopyButton value={link} label="Copier" size="sm" />
               <Button asChild variant="outline" size="sm">
                 <a href={link} target="_blank" rel="noreferrer">
                   <ExternalLinkIcon /> Ouvrir
                 </a>
               </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {hasAnyReport || session.status === "in_progress" || attemptsUsed > 0 ? (
         <AttemptSwitcher

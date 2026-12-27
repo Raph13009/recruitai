@@ -3,7 +3,7 @@ import { addressNote, type CandidateIdentity } from "@/lib/interview/greeting";
 import { keyPointsNote } from "@/lib/interview/key-points";
 import { buildSystemInstruction, DEFAULT_PERSONA } from "@/lib/interview/prompt";
 import type { JobBrief } from "@/lib/job";
-import { missingInfoNote } from "@/lib/job-sheet";
+import { forInterviewer, missingInfoNote } from "@/lib/job-sheet";
 import { assemblePromptPack } from "@/lib/prompt-packs/assemble";
 import { jobPack } from "@/lib/prompt-packs/registry";
 
@@ -18,7 +18,8 @@ export function resolveSystemInstruction(
   voice?: string,
   candidate?: CandidateIdentity | null,
 ): string {
-  return basePrompt(job, persona, voice, candidate) + keyPointsNote(job) + missingInfoNote(job) + addressNote(candidate);
+  const known = forInterviewer(job);
+  return basePrompt(known, persona, voice, candidate) + keyPointsNote(known) + missingInfoNote(known) + addressNote(candidate);
 }
 
 function basePrompt(job: JobBrief, persona: string, voice?: string, candidate?: CandidateIdentity | null): string {

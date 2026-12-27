@@ -2,6 +2,17 @@
 import type { LinkState, Stage } from "@/lib/ats/stages";
 import type { Candidate, CvMatch, CvProfile } from "@/lib/db/ats/types";
 import type { SessionStatus } from "@/lib/db/types";
+import type { CriterionLevel } from "@/lib/interview/criteria";
+
+/** Short reading of a finished interview, for the candidate file. Null until the interview has started. */
+export type InterviewPreview =
+  | { state: "waiting" | "incomplete"; text: string; facts: string[] }
+  | {
+      state: "ready";
+      text: string;
+      criteria: { label: string; level: CriterionLevel }[];
+      checks: string[];
+    };
 
 export interface LinkView {
   sessionId: string;
@@ -13,6 +24,7 @@ export interface LinkView {
   expiresAt: string | null;
   attemptsUsed: number;
   maxAttempts: number;
+  preview: InterviewPreview | null;
 }
 
 /** « no_cv », « no_job » (spontaneous or deleted job) and « failed » explain why there is no level. */
@@ -29,6 +41,10 @@ export type CandidateView = Pick<Candidate, "id" | "email" | "phone" | "civility
 
 export interface BoardCard {
   applicationId: string;
+  jobId: string | null;
+  /** Job title, or « Candidatures spontanées ». */
+  jobTitle: string;
+  jobOpen: boolean;
   stage: Stage;
   createdAt: string;
   candidate: CandidateView;

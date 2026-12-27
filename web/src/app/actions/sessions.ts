@@ -14,7 +14,7 @@ import { candidatesAvailable } from "@/lib/db/ats";
 import { candidateIdentity } from "@/lib/db/helpers";
 import type { InterviewSession } from "@/lib/db/types";
 import { sendInviteEmail } from "@/lib/email/invite";
-import { candidateDisplayName, candidateIdentitySchema, formalName } from "@/lib/interview/greeting";
+import { candidateDisplayName, candidateIdentitySchema, spokenAddress } from "@/lib/interview/greeting";
 
 export interface InviteState {
   error?: string;
@@ -78,7 +78,7 @@ export async function reserveInvite(_previous: InviteState, formData: FormData):
   return {
     link,
     email,
-    greetedAs: formalName(identity) ?? undefined,
+    greetedAs: spokenAddress(identity) ?? undefined,
     sessionId: session.id,
     maxAttempts: session.max_attempts,
   };

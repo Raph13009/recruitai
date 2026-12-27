@@ -26,8 +26,8 @@ export const cardButtonId = (applicationId: string) => `candidat-${applicationId
 /** « Créer un lien » of the panel. */
 export const panelLinkButtonId = (applicationId: string) => `lien-${applicationId}`;
 
-export const blockerOf = (card: BoardCard, job: CardActions["job"]) =>
-  linkBlocker({ email: card.candidate.email, hasJob: job !== null, jobOpen: Boolean(job?.open) });
+export const blockerOf = (card: BoardCard) =>
+  linkBlocker({ email: card.candidate.email, hasJob: card.jobId !== null, jobOpen: card.jobOpen });
 
 export const CardMenu = memo(function CardMenu({
   card,
@@ -39,7 +39,7 @@ export const CardMenu = memo(function CardMenu({
   className?: string;
 }) {
   const { applicationId, candidate, stage } = card;
-  const blocker = blockerOf(card, actions.job);
+  const blocker = blockerOf(card);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -80,7 +80,7 @@ export const CardMenu = memo(function CardMenu({
         >
           <LinkIcon className={cn("mt-0.5", blocker && "opacity-50")} />
           <span>
-            <span className={cn(blocker && "opacity-60")}>Créer un lien d’entretien IA</span>
+            <span className={cn(blocker && "opacity-60")}>Envoyer l’invitation</span>
             {blocker && <span className="block text-xs text-muted-foreground">{blocker}</span>}
           </span>
         </DropdownMenuItem>
